@@ -4,7 +4,7 @@
 | ------------------ | ---------------------------------------------------------------------------------------------------------------- |
 | 文書番号           | SBOS-DD-004                                                                                                      |
 | 文書名             | Second Brain OS - コード編集エンジン統合（agy / Aider）および自律コーディング仕様                                |
-| 版数               | Rev.3.1（ADR 0005: kiro コード編集エンジンの追加設計を反映。実装は未着手）                                      |
+| 版数               | Rev.3.2（ADR 0005: kiro コード編集エンジンの実装と実機確認の結果を反映）                                        |
 | 改訂日             | 2026年12月7日                                                                                                    |
 | 関連文書           | SBOS-BD-002（基本設計書）、SBOS-DD-003（詳細設計書）、SBOS-DD-005（Backend 仕様）、ADR 0005、Epic #116           |
 | 対象コンポーネント | `tools/backends/agy_runner.py`・`tools/backends/agy_client.py`・`tools/core/edit_guard.py`・`tools/core/orchestrator_graph.py` (`code_node`) |
@@ -136,7 +136,7 @@ Aider に渡る指示文は、変更前とバイト単位で一致させる。
 `code_node` の `_do_aider(profile)` は、`coordinator.execute` から渡される**解決済み profile** の `backend` を見て分岐する。
 
 * `profile.backend == "agy"` → `run_agy_edit(...)`
-* `profile.backend == "kiro"` → `run_kiro_edit(...)`【設計・未実装、§3.7】
+* `profile.backend == "kiro"` → `run_kiro_edit(...)`（§3.7）
 * それ以外（`ollama` / `llama_server`） → 現行コードでは `engine_for_backend` が agy へ寄せる（退役済み。Coordinator が先に拒否する）
 
 エンジンの切り替えは `config/models.yaml` の `routes`（`code_edit` / `aider_edit`）が指す profile を変えるだけで行う（DD-005）。`code_node` に独自のエンジン設定項目は設けない。
@@ -147,28 +147,29 @@ agy が作業ツリーに作る成果物（セッション、キャッシュ、�
 
 **後始末との相互作用（要注意）**: `cleanup_unauthorized_aider_artifacts` の保護対象（`_is_protected_path`）は、`target_files`、`.aider` 始まり、`.pytest` 始まり、`.gitignore` の4種に固定されている。agy の成果物は保護対象外のため、**未追跡の「ファイル」であれば削除される**。一方、**ディレクトリは削除対象外**（§2.1）で、そのまま残る。agy が実行中に自分のセッション情報を作業ツリー内のファイルに書く場合、編集の最中に後始末で消えるわけではない（後始末は agy の終了後に走る）が、次回の実行で前回の情報が使えなくなる可能性がある。成果物の置き場所と、保護対象へ追加すべきかは #117 の結果で判断する。これは `run_task.py` の dirty 判定、Resume の WIP コミットの除外（DD-003 §5.2）、`doctor.py` の `.gitignore` チェックが共通で参照する定義であり、追加しないと成果物が dirty と判定され、実行が中断または汚染される。
 
-## 3.7 kiro編集実行仕様【設計・未実装】 (`kiro_runner.py` / `kiro_client.py`)
+## 3.7 kiro編集実行仕様【現行】 (`kiro_runner.py` / `kiro_client.py`)
 
 ADR 0005 に基づく。`code_node` の流れ（§3.3）、`edit_guard` による事前・事後の保護（§3.1）、`.gitignore` の保護（§5.3）は agy と同じで、変更しない。差分だけを示す。
 
 | 項目                 | 契約                                                                                                                                                      |
 | :------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 入口                 | `run_kiro_edit(instruction, target_files, cwd, *, timeout, allowed_new_file_globs, project_key) -> bool`。引数と返り値は `run_agy_edit` と同じ               |
-| 起動                 | `kiro_client.run_kiro_in_workdir`。cwd はサテライトの作業ツリー（必須。空なら `ValueError`）。コマンドと信頼ツールは SBOS-DD-005 §2.3 に従う            |
+| 入口                 | `run_kiro_edit(instruction, target_files, cwd, *, timeout, allowed_new_file_globs, project_key, model) -> bool`。`model` は `profile.model` で、`kiro-default` または空なら `--model` を渡さない。それ以外は `run_agy_edit` と同じ |
+| 起動                 | `kiro_client.run_kiro_in_workdir`。cwd はサテライトの作業ツリー（必須。空なら `ValueError`）。コマンド・専用 agent `sbos-edit`・信頼ツールは SBOS-DD-005 §2.3 に従う |
 | 例外                 | `KiroRunError` は `CoderRunError` のサブクラスとする。タイムアウト・未導入・終了コード非0・ポリシー拒否をすべて `KiroRunError` に包んで送出する。メッセージの `timed out` は保持する |
 | 事後クリーンアップ   | agy と同じ。成功・失敗にかかわらず `cleanup_unauthorized_aider_artifacts` で `target_files` 外の変更を戻す。ポリシー拒否時は起動していないため実行しない |
-| 指示文               | `config/prompt.yaml` に `coder.kiro_edit_rules`（任意項目）を追加し、`_CODER_ENGINE_RULES` に `kiro` を登録する。内容は `agy_edit_rules` と同じ規則（直接編集・対象ファイルのみ・プレースホルダー禁止・履歴変更 git 操作の禁止）を `[KIRO EDIT RULES]` の見出しで書く |
-| 信頼ツール           | 既定は `fs_read,fs_write`。シェル実行は含めない（テスト実行は母艦の `test_node` が行う）                                                                   |
+| 指示文               | `_CODER_ENGINE_RULES` の `kiro` は `agy_edit_rules` と同じ規則ブロックを再利用する（直接編集・対象ファイルのみ・プレースホルダー禁止・履歴変更 git 操作の禁止）。`kiro_edit_rules` は設けない。kiro 固有の規則が必要になった時点で分ける（YAGNI） |
+| 信頼ツール・権限     | 専用 agent `sbos-edit`（`tools: ["read", "write"]`、`shell`・`web_fetch`・`web_search`・`subagent` を deny）と `--trust-tools=fs_read,fs_write`。シェル実行は含めない（テスト実行は母艦の `test_node` が行う） |
 
 ### 3.7.1 kiro 固有の作業ツリー成果物
 
-Kiro CLI は作業ディレクトリの `.kiro/`（steering・agent・hooks・MCP 設定）を読み込む。サテライトに `.kiro/` がある場合、その内容が編集の指示に影響する。また、Kiro CLI が作業ツリーへ書き出す成果物の名前は未確認である。
+Kiro CLI は作業ディレクトリの `.kiro/`（steering・agent・hooks・MCP 設定）を読み込む。サテライトに `.kiro/` がある場合、その内容が編集の指示に影響する。
 
 | 論点                                         | 方針                                                                                                                                                         |
 | :------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 実行で作られるファイル・ディレクトリ         | 実機で `git status` の前後差分を確認する（ADR 0005 の未確認事項）。作られる場合は `GENERATED_ARTIFACT_GITIGNORE_ENTRIES` と `_is_protected_path` に追加する   |
+| 実行で作られるファイル・ディレクトリ         | 実機で実行前後の `git status` を比較し、編集したファイル以外の成果物がないことを確認した（`tests/test_kiro_live_integration.py`）。そのため `GENERATED_ARTIFACT_GITIGNORE_ENTRIES` と `_is_protected_path` への追加はしていない。成果物が確認された場合に追加する |
+| 専用 agent 定義の一時ファイル                | 起動前に cwd の `.kiro/agents/sbos-edit.md` を生成し、終了後（失敗・タイムアウトを含む）に削除する。自分が作ったファイルとディレクトリだけを消し、既存の `.kiro/` は残す。同名ファイルが既にあれば上書きせず中止する |
 | サテライトの `.kiro/` を母艦が書き換えること | 禁止する。`target_files` に `.kiro/` 配下を含めない。`edit_guard` の事後クリーンアップで、未追跡ファイルは戻る                                               |
-| 未信頼ワークスペースの確認プロンプト         | 非対話実行で停止しないかを実機で確認する。停止する場合は `--trust-workspace` の採用を検討する（ADR 0005）                                                    |
+| 未信頼ワークスペースの確認プロンプト         | 検証した一時ディレクトリでは停止しなかった。信頼済みかは未確認で、停止する環境では `--trust-workspace` の採用を検討する（ADR 0005）                           |
 
 ## 4. モデル解決と環境変数・API制御【現行・Aider のみ】
 
@@ -227,4 +228,4 @@ LangGraph上の `code_node` は、現行のagy編集Adapterを呼び出すタス
 | 書き込み境界（母艦拒否・秘密情報ファイル検出・ディレクトリの後始末） | `edit_guard` 実装済み。実agyでのL3確認待ち                                | #125 / L1-L3    |
 | 認証切れ・クォータの分類、自動フォールバック                         | `AGY_AUTH` / `AGY_QUOTA` 分類済み。自動fallbackなし                       | #126 / L5       |
 | Aiderの退役、`CoderRunError`への整理                                 | Aider退役済み。旧資産はlegacy/archiveに保存                               | #128 / #144     |
-| kiro コード編集エンジン（`kiro_runner` / `kiro_client`）             | **設計のみ（未実装）**。§3.7 と ADR 0005 の未確認事項を実機で確認してから実装 | ADR 0005        |
+| kiro コード編集エンジン（`kiro_runner` / `kiro_client`）             | **実装完了**。実機統合テストで編集・権限制限・成果物なしを確認。認証・クォータ時の文言は未確認 | ADR 0005        |
