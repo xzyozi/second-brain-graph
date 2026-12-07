@@ -3,6 +3,7 @@
 - **日付**: 2026年11月
 - **ステータス**: Accepted（検証完了）
 - **関連Issue**: Epic #116、#124、#125、#131
+- **追記（2026年12月）**: ADR 0005 により、本ポリシー（`agy_external_send`）は kiro バックエンドにも同じ設定で適用する。関数名 `authorize_agy_execution` と分類名 `AGY_POLICY_DENIED` は互換のため維持する。
 
 ## コンテキスト
 

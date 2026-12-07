@@ -12,6 +12,13 @@
   1. **テキスト応答器**: `spec_draft`, `test_feedback`, `code_review`, `failure_analysis` などの推論インテントにおいて、空の一時ディレクトリを cwd として副作用なく高速にプロンプト応答・JSON応答を生成する (`tools/backends/agy_client.py:run_agy_text`)。
   2. **コード編集器**: `code_node` (`code_edit` / `aider_edit`) において、サテライトの作業ツリーに入り非対話的かつ自律的にコード編集・新規作成を実行する (`tools/backends/agy_runner.py:run_agy_edit`)。
 
+### kiro
+- **定義**: Kiro CLI の実行可能バイナリ (`kiro-cli`)、またはその CLI プロセスインターフェース。`agy` と並存する第2のバックエンド候補（ADR 0005。**設計のみ・未実装**）。
+- **役割**: agy と同じ 2 役を担う予定である。`kiro-cli chat --v3 --no-interactive` を起動し、プロンプトは標準入力で渡す。
+  1. **テキスト応答器**: 空の一時ディレクトリを cwd とし、ツールを信頼せずに応答だけを得る。
+  2. **コード編集器**: サテライトの作業ツリーで、`fs_read,fs_write` のみ信頼して編集する（シェル実行は信頼しない）。
+- **補足**: `agy` の障害時に自動で切り替わることはない。切り替えは `routes` の向き先を変える人の操作で行う。Kiro IDE や Kiro のスキル・steering とは別物で、ここでは CLI プロセスだけを指す。
+
 ### agys
 - **定義**: Antigravity Skills (または Antigravity System 内蔵のスキル群)。
 - **補足**: `agy`（CLIバイナリ本体）と混同しないこと。本プロジェクトでは、コード自動生成やレビュー巡回を担う専用スキル（例: `.gemini/skills/satellite-ideation-reviewer/`, `.agents/skills/issue-refinement/`）を指す際に用いられる。
@@ -20,6 +27,7 @@
 - **定義**: LLM 推論またはコード編集を実行するエンジンの種別・実行基盤。
 - **種別**:
   - `agy`: Antigravity CLI バックエンド。GPU リースを必要とせず外部モデルへ接続。
+  - `kiro`: Kiro CLI バックエンド（ADR 0005。設計のみ・未実装）。GPU リースを必要とせず外部モデルへ接続。agy と同じ外部送信ポリシーを適用する。
   - `ollama`: ローカル GPU 上で動作する Ollama サーバー。JEV 判定（`qwen2.5:0.5b`）などで常駐。
   - `llama_server`: `llama-server` 互換のローカル推論バックエンド。
 
@@ -44,7 +52,7 @@
 
 ### coder
 - **定義**: LangGraph オーケストレーターの `code_node` で動作する自律コーディング役割。
-- **エンジン**: 現行は `agy` のみが作業ツリーの差分編集・新規ファイル生成を担う。`aider_edit` というintent名や `aider_message` 等の識別子は後方互換のために残っているが、実行先は `config/models.yaml` の `agy_default` である。
+- **エンジン**: 現行は `agy` のみが作業ツリーの差分編集・新規ファイル生成を担う。kiro は ADR 0005 で追加を設計中（未実装）。`aider_edit` というintent名や `aider_message` 等の識別子は後方互換のために残っているが、実行先は `config/models.yaml` の `agy_default` である。
 
 ### Aider（退役済み・legacy）
 - **定義**: 旧ローカルLLM経路で使用していたコード編集CLI。現行runtimeでは使用しない。
