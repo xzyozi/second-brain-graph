@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>kiro-cli バックエンド追加のアーキテクチャ調査</title>
+<style>
+/* report-base.css 版 2026-12-03 : HTMLレポート共通スタイル。単一ファイルにするため、全文を削らず・変えずに <style> へ貼り付けて使う。 */
+:root {
+  --c-primary: #1a3a6b;
+  --c-bg: #f4f6fa;
+  --c-text: #222;
+  --c-line: #d0d6e0;
+  --c-head: #e8eef8;
+  --c-win: #e3f5e6;
+  --c-muted: #666;
+  --c-a: #2e9e5b;
+  --c-b: #c0392b;
+  --c-c: #e08a1e;
+}
+body { font-family: "Yu Gothic UI", "Meiryo", sans-serif; margin: 0; background: var(--c-bg); color: var(--c-text); line-height: 1.7; }
+.report-header { background: var(--c-primary); color: #fff; padding: 28px 40px; }
+.report-header__title { margin: 0 0 6px; font-size: 26px; }
+.report-header__meta { margin: 0; opacity: .85; font-size: 14px; }
+.report-main { max-width: 1000px; margin: 24px auto; padding: 0 20px 40px; }
+.section { background: #fff; border-radius: 8px; padding: 20px 28px; margin-bottom: 20px; box-shadow: 0 1px 3px rgba(0, 0, 0, .1); }
+.section__title { border-left: 5px solid var(--c-primary); padding-left: 10px; font-size: 20px; margin-top: 0; }
+.section__sub { font-size: 16px; margin: 18px 0 6px; }
+.table { border-collapse: collapse; width: 100%; font-size: 14px; margin: 10px 0; }
+.table th, .table td { border: 1px solid var(--c-line); padding: 8px 10px; text-align: left; vertical-align: top; }
+.table th { background: var(--c-head); }
+.table__num { text-align: right; white-space: nowrap; }
+.table__win { background: var(--c-win); font-weight: bold; }
+.note { font-size: 12px; color: var(--c-muted); }
+.cards { display: flex; gap: 14px; flex-wrap: wrap; }
+.card { flex: 1 1 260px; border: 1px solid var(--c-line); border-radius: 8px; padding: 14px 16px; border-top: 5px solid var(--c-primary); }
+.card__title { margin: 0 0 6px; }
+.card--a { border-top-color: var(--c-a); }
+.card--b { border-top-color: var(--c-b); }
+.card--c { border-top-color: var(--c-c); }
+.bar { background: #dde3ee; border-radius: 4px; height: 18px; margin: 3px 0 10px; }
+.bar__fill { display: block; height: 100%; border-radius: 4px; background: var(--c-primary); color: #fff; font-size: 12px; padding-left: 6px; line-height: 18px; white-space: nowrap; }
+.callout { background: #fff8e5; border-left: 5px solid var(--c-c); padding: 8px 14px; margin: 10px 0; font-size: 14px; }
+.list { margin: 6px 0; }
+
+/* code: コード、ファイル名、列名などの表記。表の中では長い名前を折り返す */
+code { font-family: Consolas, "MS Gothic", monospace; font-size: 90%; background: #eef1f6; padding: 0 4px; border-radius: 3px; }
+.table code { overflow-wrap: anywhere; }
+
+/* toc: 目次。長いレポート（節が5つ以上）で使う */
+.toc { display: flex; gap: 6px 16px; flex-wrap: wrap; background: #fff; border-radius: 8px; padding: 10px 20px; margin-bottom: 20px; box-shadow: 0 1px 3px rgba(0, 0, 0, .1); font-size: 14px; }
+.toc a { color: var(--c-primary); text-decoration: none; }
+
+/* badge: 状態・分類の表示。修飾子は色の調子だけを表し、意味はバッジの文字で書く（対応表は references/writing-rules.md）。
+   ok=完了・問題なし / ng=要対応 / warn=未決・未確認 / info=変更・置き換え / muted=対象外・任意・未着手。
+   背景色は、白文字とのコントラスト比を 4.5:1 以上にしている（ok 5.3、ng 5.4、warn 5.6、info 5.9、muted 5.4） */
+.badge { display: inline-block; font-size: 11px; font-weight: bold; padding: 1px 8px; border-radius: 10px; color: #fff; white-space: nowrap; vertical-align: middle; }
+.badge--ok { background: #1e7b46; }
+.badge--ng { background: var(--c-b); }
+.badge--warn { background: #a35200; }
+.badge--info { background: #8e44ad; }
+.badge--muted { background: #5f6b7d; }
+
+/* flow: 縦の処理フロー。修飾子を付けなければ ok にあたる。--ng / --warn / --muted は badge と同じ意味 */
+.flow { display: flex; flex-direction: column; }
+.flow__step { display: flex; gap: 12px; align-items: flex-start; border: 1px solid var(--c-line); border-left: 6px solid var(--c-a); border-radius: 6px; padding: 10px 14px; background: #fff; }
+.flow__step--ng { border-left-color: var(--c-b); background: #fdf1f0; border-style: dashed; border-left-style: solid; }
+.flow__step--warn { border-left-color: var(--c-c); background: #fff8e5; }
+.flow__step--muted { border-left-color: #8a94a6; background: #f3f4f6; color: #555; }
+.flow__no { flex: 0 0 28px; height: 28px; border-radius: 50%; background: var(--c-primary); color: #fff; font-weight: bold; text-align: center; line-height: 28px; font-size: 14px; }
+.flow__body { flex: 1; font-size: 14px; }
+.flow__head { font-weight: bold; font-size: 15px; }
+.flow__src { font-size: 12px; color: var(--c-muted); }
+.flow__arrow { text-align: center; color: var(--c-primary); font-size: 18px; line-height: 22px; }
+
+/* pipe: 横のつながり（ツール → DB → 後続処理など） */
+.pipe { display: flex; align-items: stretch; gap: 6px; flex-wrap: wrap; }
+.pipe__box { flex: 1 1 150px; border: 2px solid var(--c-primary); border-radius: 8px; padding: 10px 12px; font-size: 13px; background: #fff; }
+.pipe__box--a { border-color: var(--c-a); background: #f1faf4; }
+.pipe__box--db { border-color: #5b6b8a; background: #f2f4f8; }
+.pipe__title { font-weight: bold; font-size: 14px; margin-bottom: 4px; }
+.pipe__arrow { align-self: center; font-size: 22px; color: var(--c-primary); }
+
+/* diagram: インラインSVGの構成図。色は node--a/b/c/base で塗り分け、legend で説明する */
+.diagram { width: 100%; height: auto; display: block; }
+.diagram__node--a { fill: #e6f4ea; stroke: var(--c-a); }
+.diagram__node--b { fill: #fdecea; stroke: var(--c-b); }
+.diagram__node--c { fill: #fff4e2; stroke: var(--c-c); }
+.diagram__node--base { fill: var(--c-head); stroke: var(--c-primary); }
+.diagram__label { font-size: 15px; font-weight: bold; fill: #222; }
+.diagram__small { font-size: 12px; fill: #555; }
+.diagram__layer { font-size: 13px; font-weight: bold; fill: var(--c-muted); }
+.diagram__edge { stroke: #8a94a6; stroke-width: 1.8; fill: none; marker-end: url(#arrow); }
+.diagram__edge--a { stroke: var(--c-a); }
+.diagram__edge--dash { stroke: var(--c-b); stroke-dasharray: 6 4; }
+.diagram__edge-label { font-size: 12px; fill: #333; }
+.legend { display: flex; gap: 18px; flex-wrap: wrap; font-size: 13px; margin-top: 8px; }
+.legend__item { display: flex; align-items: center; gap: 6px; }
+.legend__swatch { width: 16px; height: 12px; border: 1px solid #999; display: inline-block; }
+
+/* question: 壁打ちの質問・推奨回答・決定 */
+.question { border: 1px solid var(--c-line); border-radius: 8px; padding: 12px 16px; margin: 12px 0; }
+.question--current { border: 2px solid var(--c-c); }
+.question__title { margin: 0 0 6px; font-size: 16px; }
+.question__rec { background: #f3faf5; border-left: 4px solid var(--c-a); padding: 6px 12px; margin: 6px 0; }
+
+/* matrix: 対応表（行 × 列の ●）。table と併用する */
+.matrix td, .matrix th { text-align: center; }
+.matrix td:first-child, .matrix th:first-child { text-align: left; }
+.matrix__on { background: var(--c-win); font-weight: bold; }
+.tag { display: inline-block; font-size: 12px; padding: 0 8px; border-radius: 10px; border: 1px solid var(--c-line); margin-right: 4px; }
+.tag--a { background: #e6f4ea; }
+.tag--b { background: #fdecea; }
+.tag--c { background: #fff4e2; }
+
+/* parts: 値の分解（IDやコードを構成要素に分けて説明）。変わる部分は --dyn */
+.parts { display: flex; gap: 4px; flex-wrap: wrap; align-items: stretch; margin: 10px 0; }
+.parts__cell { border: 2px solid var(--c-primary); border-radius: 6px; padding: 6px 10px; text-align: center; font-size: 13px; background: #fff; min-width: 90px; }
+.parts__cell--dyn { border-color: var(--c-b); background: #fdf1f0; }
+.parts__val { font-family: Consolas, "MS Gothic", monospace; font-size: 18px; font-weight: bold; }
+.parts__lbl { font-size: 12px; color: var(--c-muted); }
+
+/* 印刷: 目次を消す。分割を避けるのは小さい単位だけにする（長い節を丸ごと次のページへ送らないため）。
+   ブラウザは既定で背景色を印刷しないので、背景色で意味を出す部品は色を残す */
+@media print {
+  body { background: #fff; }
+  .toc { display: none; }
+  .section { box-shadow: none; }
+  .section__title, .section__sub { break-after: avoid; }
+  .card, .callout, .flow__step, .question, .diagram, .table tr { break-inside: avoid; }
+  .badge, .bar, .bar__fill, .flow__no, .legend__swatch, .matrix__on, .table__win, .tag { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
+</style>
+</head>
+<body>
+<header class="report-header">
+  <h1 class="report-header__title">kiro-cli バックエンド追加のアーキテクチャ調査</h1>
+  <p class="report-header__meta">second-brain-graph（母艦）の LLM バックエンド ｜ 作成日: 2026-12-07 ｜ 情報時点: 2026-12-07（develop 847433d、kiro-cli 3.4.0）</p>
+</header>
+<main class="report-main">
+
+<nav class="toc">
+  <a href="#s1">1. 結論</a><a href="#s2">2. 現状の挙動</a><a href="#s3">3. 方針</a><a href="#s4">4. 未実装・未確認の事項</a><a href="#s5">5. 根拠</a><a href="#s6">6. 出典</a>
+</nav>
+
+<section class="section" id="s1">
+  <h2 class="section__title">1. 結論</h2>
+  <ul class="list">
+    <li>agy の呼び出しは <code>agy_client.py</code> に集まっており、設定の <code>backend</code> 値で切り替わる作りになっている。<b>リポジトリを分けずに、<code>backend: "kiro"</code> を追加して agy と並存させられる</b>。</li>
+    <li>追加するのは新規 2 ファイル（<code>kiro_client.py</code>、<code>kiro_runner.py</code>）と、既存 8 ファイル前後の小さな分岐である。呼び出し側のノードは変えない。</li>
+    <li>kiro-cli は標準入力でプロンプトを渡せて、ツールの信頼範囲も絞れる。agy の全許可（<code>--dangerously-skip-permissions</code>）より狭い権限で動かす設計にした。</li>
+    <li>自動 fallback はしない。agy が止まったときに kiro へ切り替えるのは、設定変更による人の判断にする（外部送信先が実行時に変わらないようにするため）。</li>
+    <li><b>現状は設計のみで、コードは未変更</b>。実装の前に、実機で確認する 8 項目（§4）が残っている。特に、グローバル steering が JSON 応答を乱すかどうかが最大の不確定要素である。</li>
+  </ul>
+</section>
+
+<section class="section" id="s2">
+  <h2 class="section__title">2. 現状の挙動</h2>
+  <p>agy を呼ぶ経路は 2 本ある。planner / reviewer のテキスト応答（<code>call_llm</code>）と、coder のコード編集（<code>code_node</code>）である。どちらも同じ入口と同じ起動処理を通る。</p>
+
+  <h3 class="section__sub">構成（現行と追加予定）</h3>
+  <svg class="diagram" viewBox="0 0 900 490" role="img" aria-label="呼び出し側から Coordinator、アダプタ、クライアント、CLI プロセスへ至る構成。左が現行の agy、右が追加予定の kiro。中央に両方へ適用する外部送信ポリシー">
+    <defs>
+      <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+        <path d="M0,0 L10,5 L0,10 z" fill="#555" />
+      </marker>
+    </defs>
+    <text class="diagram__layer" x="10" y="16">呼び出し側（変更しない）</text>
+    <rect class="diagram__node--base" x="40" y="26" width="330" height="64" rx="8" />
+    <text class="diagram__label" x="205" y="54" text-anchor="middle">call_llm（4ノード）</text>
+    <text class="diagram__small" x="205" y="74" text-anchor="middle">spec_draft / test_feedback / review / escalate</text>
+    <rect class="diagram__node--base" x="530" y="26" width="330" height="64" rx="8" />
+    <text class="diagram__label" x="695" y="54" text-anchor="middle">code_node</text>
+    <text class="diagram__small" x="695" y="74" text-anchor="middle">エンジンを profile.backend で選ぶ</text>
+
+    <text class="diagram__layer" x="10" y="122">ルーティング</text>
+    <rect class="diagram__node--base" x="200" y="132" width="500" height="62" rx="8" />
+    <text class="diagram__label" x="450" y="158" text-anchor="middle">BackendExecutionCoordinator</text>
+    <text class="diagram__small" x="450" y="178" text-anchor="middle">intent → routes → profile → backend の値で Adapter を選ぶ</text>
+
+    <text class="diagram__layer" x="10" y="226">アダプタ</text>
+    <rect class="diagram__node--a" x="60" y="236" width="240" height="54" rx="8" />
+    <text class="diagram__label" x="180" y="268" text-anchor="middle">AgyBackendAdapter</text>
+    <rect class="diagram__node--c" x="600" y="236" width="240" height="54" rx="8" />
+    <text class="diagram__label" x="720" y="268" text-anchor="middle">KiroBackendAdapter（追加）</text>
+
+    <text class="diagram__layer" x="10" y="318">クライアント・ランナー</text>
+    <rect class="diagram__node--a" x="60" y="330" width="240" height="62" rx="8" />
+    <text class="diagram__label" x="180" y="356" text-anchor="middle">agy_client / agy_runner</text>
+    <text class="diagram__small" x="180" y="376" text-anchor="middle">起動・タイムアウト・終了コード分類</text>
+    <rect class="diagram__node--c" x="600" y="330" width="240" height="62" rx="8" />
+    <text class="diagram__label" x="720" y="356" text-anchor="middle">kiro_client / kiro_runner</text>
+    <text class="diagram__small" x="720" y="376" text-anchor="middle">同じ責務を kiro-cli 向けに持つ（追加）</text>
+
+    <rect class="diagram__node--b" x="360" y="330" width="180" height="62" rx="8" />
+    <text class="diagram__label" x="450" y="356" text-anchor="middle">外部送信ポリシー</text>
+    <text class="diagram__small" x="450" y="376" text-anchor="middle">両方に同じ設定を適用</text>
+
+    <text class="diagram__layer" x="10" y="424">外部プロセス</text>
+    <rect class="diagram__node--base" x="60" y="436" width="240" height="40" rx="8" />
+    <text class="diagram__label" x="180" y="462" text-anchor="middle">agy CLI</text>
+    <rect class="diagram__node--base" x="600" y="436" width="240" height="40" rx="8" />
+    <text class="diagram__label" x="720" y="462" text-anchor="middle">kiro-cli chat --no-interactive</text>
+
+    <path class="diagram__edge" d="M205,90 L330,132" />
+    <path class="diagram__edge" d="M695,90 L570,132" />
+    <path class="diagram__edge diagram__edge--a" d="M300,194 L190,236" />
+    <path class="diagram__edge diagram__edge--a" d="M600,194 L710,236" />
+    <path class="diagram__edge" d="M180,290 L180,330" />
+    <path class="diagram__edge" d="M720,290 L720,330" />
+    <path class="diagram__edge" d="M180,392 L180,436" />
+    <path class="diagram__edge" d="M720,392 L720,436" />
+    <path class="diagram__edge diagram__edge--dash" d="M360,361 L302,361" />
+    <path class="diagram__edge diagram__edge--dash" d="M540,361 L598,361" />
+    <text class="diagram__edge-label" x="331" y="352" text-anchor="middle">起動前に認可</text>
+    <text class="diagram__edge-label" x="569" y="352" text-anchor="middle">起動前に認可</text>
+  </svg>
+  <div class="legend">
+    <span class="legend__item"><span class="legend__swatch" style="background:#e6f4ea"></span>現行（agy）</span>
+    <span class="legend__item"><span class="legend__swatch" style="background:#fff4e2"></span>追加予定（kiro。設計のみ）</span>
+    <span class="legend__item"><span class="legend__swatch" style="background:#fdecea"></span>両方に適用する共通ガード</span>
+    <span class="legend__item"><span class="legend__swatch" style="background:#e8eef8"></span>変更しない箇所・外部プロセス</span>
+  </div>
+
+  <h3 class="section__sub">agy 実行の流れ（現行）</h3>
+  <div class="flow">
+    <div class="flow__step">
+      <div class="flow__no">1</div>
+      <div class="flow__body">
+        <div class="flow__head">intent から profile を決める <span class="badge badge--ok">実装済み</span></div>
+        たとえば <code>code_edit</code> は <code>routes</code> で <code>agy_default</code> に対応し、その <code>backend</code> が <code>agy</code> なら agy 用 Adapter を使う。<code>agy</code> 以外の値は「退役済み」として <code>ValueError</code> で止まる。
+        <div class="flow__src">根拠: backend_coordinator.py の BackendExecutionCoordinator.execute</div>
+      </div>
+    </div>
+    <div class="flow__arrow">▼</div>
+    <div class="flow__step">
+      <div class="flow__no">2</div>
+      <div class="flow__body">
+        <div class="flow__head">外部送信の認可 <span class="badge badge--ok">実装済み</span></div>
+        プロセスを起動する前に、project key が許可リストにあるか、作業ツリーに秘密ファイルが無いかを確認する。拒否時はプロセスを起動しない。
+        <div class="flow__src">根拠: agy_policy.py の authorize_agy_execution（ADR 0004）</div>
+      </div>
+    </div>
+    <div class="flow__arrow">▼</div>
+    <div class="flow__step">
+      <div class="flow__no">3</div>
+      <div class="flow__body">
+        <div class="flow__head">agy を起動する <span class="badge badge--ok">実装済み</span></div>
+        <code>agy --dangerously-skip-permissions -p "&lt;プロンプト&gt;"</code> をサブプロセスで起動する。プロンプトはコマンドライン引数で渡す。テキスト応答では空の一時ディレクトリ、編集ではサテライトの作業ツリーを cwd にする。タイムアウトするとプロセスツリーごと終了する。
+        <div class="flow__src">根拠: agy_client.py の _run_agy、run_agy_text、run_agy_in_workdir</div>
+      </div>
+    </div>
+    <div class="flow__arrow">▼</div>
+    <div class="flow__step">
+      <div class="flow__no">4</div>
+      <div class="flow__body">
+        <div class="flow__head">失敗を分類する <span class="badge badge--ok">実装済み</span></div>
+        終了コードが 0 以外なら、出力の文言から認証失効（<code>AGY_AUTH</code>）、クォータ超過（<code>AGY_QUOTA</code>）、その他に分ける。夜間ワーカーは、認証・クォータ・ポリシー拒否が連続 2 回で以降のバッチを中断する。
+        <div class="flow__src">根拠: agy_client.py の classify_agy_exit、orchestrator_graph.py の classify_error_category、nightly_task_worker.py</div>
+      </div>
+    </div>
+    <div class="flow__arrow">▼</div>
+    <div class="flow__step">
+      <div class="flow__no">5</div>
+      <div class="flow__body">
+        <div class="flow__head">編集のときだけ、対象外の変更を戻す <span class="badge badge--ok">実装済み</span></div>
+        成功・失敗にかかわらず、対象ファイル以外の変更を Git の状態から戻す。ポリシー拒否時は起動していないので実行しない。
+        <div class="flow__src">根拠: agy_runner.py の run_agy_edit、edit_guard.py の cleanup_unauthorized_aider_artifacts</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="s3">
+  <h2 class="section__title">3. 方針</h2>
+
+  <h3 class="section__sub">3.1 agy と kiro の違いと、設計上の扱い</h3>
+  <table class="table">
+    <tr><th>項目</th><th>agy（現行）</th><th>kiro（設計）</th><th>扱い</th></tr>
+    <tr><td>起動コマンド</td><td><code>agy --dangerously-skip-permissions -p</code></td><td><code>kiro-cli chat --v3 --no-interactive</code></td><td><span class="badge badge--info">置き換え不要・並存</span> ハーネスは <code>--v3</code> を常に明示する（既定値に依存しない）</td></tr>
+    <tr><td>プロンプトの渡し方</td><td>コマンドライン引数</td><td>標準入力</td><td><span class="badge badge--ok">設定する</span> 長いプロンプトでも Windows の長さ制限に当たらず、プロセス一覧に内容が出ない</td></tr>
+    <tr><td>権限（テキスト応答）</td><td>全許可</td><td><code>--trust-tools=</code>（何も信頼しない）</td><td><span class="badge badge--ok">設定する</span> 空の一時ディレクトリで応答だけを得る</td></tr>
+    <tr><td>権限（編集）</td><td>全許可</td><td><code>--trust-tools=fs_read,fs_write</code></td><td><span class="badge badge--ok">設定する</span> シェル実行は信頼しない。テストは母艦の <code>test_node</code> が実行する。<code>trust_tools</code> で上書き可</td></tr>
+    <tr><td><code>--trust-all-tools</code></td><td>（該当なし）</td><td>使わない</td><td><span class="badge badge--muted">設定しない</span> 最小権限にするため</td></tr>
+    <tr><td>モデル指定</td><td>なし（agy 側の設定）</td><td><code>--model</code></td><td><span class="badge badge--warn">条件付き</span> <code>model</code> が <code>kiro-default</code> 以外のときだけ付ける。<code>kiro-default</code> なら Kiro 側の既定に従う</td></tr>
+    <tr><td>agent 指定</td><td>なし</td><td><code>--agent</code></td><td><span class="badge badge--warn">条件付き</span> <code>profile.agent</code> を指定したときだけ付ける。既定は指定なし。存在しない agent は終了コード 4</td></tr>
+    <tr><td>認証</td><td>agy のログイン</td><td>Kiro のログイン、または環境変数 <code>KIRO_API_KEY</code></td><td><span class="badge badge--ok">設定する</span> 母艦は認証情報を読まず、ログにも出さない</td></tr>
+    <tr><td>失敗の分類</td><td><code>AGY_AUTH</code> / <code>AGY_QUOTA</code></td><td><code>KIRO_AUTH</code> / <code>KIRO_QUOTA</code>（新設）</td><td><span class="badge badge--ok">設定する</span> ポリシー拒否だけは共通の <code>AGY_POLICY_DENIED</code> を使う（保存済みデータとの互換のため）</td></tr>
+    <tr><td>自動 fallback</td><td>なし</td><td>なし</td><td><span class="badge badge--muted">設定しない</span> 切り替えは <code>routes</code> の書き換えで人が行う</td></tr>
+  </table>
+  <p class="note">編集時の <code>fs_write</code> には、V3 では削除ツールも含まれる（公式仕様）。作業ツリーの保護は引き続き <code>edit_guard</code> の事後クリーンアップが担う。</p>
+
+  <h3 class="section__sub">3.2 変更するファイルの範囲</h3>
+  <table class="table">
+    <tr><th>ファイル</th><th>変更内容</th><th>規模</th></tr>
+    <tr><td><code>tools/backends/kiro_client.py</code></td><td>新規。実行ファイル解決、起動、タイムアウト、終了コード分類、<code>run_kiro_text</code> / <code>run_kiro_in_workdir</code></td><td><span class="badge badge--info">新規</span></td></tr>
+    <tr><td><code>tools/backends/kiro_runner.py</code></td><td>新規。<code>run_kiro_edit</code>（<code>edit_guard</code> の事前・事後処理を含む）、<code>KiroRunError</code></td><td><span class="badge badge--info">新規</span></td></tr>
+    <tr><td><code>tools/workspace/config_loader.py</code></td><td><code>backend</code> に <code>kiro</code> を追加し、<code>agent</code> と <code>trust_tools</code> の項目と検証を足す</td><td>小</td></tr>
+    <tr><td><code>tools/backends/backend_coordinator.py</code></td><td><code>KiroBackendAdapter</code> を追加し、<code>backend</code> の値で Adapter を選ぶ</td><td>小</td></tr>
+    <tr><td><code>tools/backends/llm_client.py</code></td><td><code>profile.backend == "kiro"</code> のとき kiro のテキスト応答を呼ぶ分岐を追加</td><td>小</td></tr>
+    <tr><td><code>tools/core/orchestrator_graph.py</code></td><td><code>code_node</code> のエンジン分岐に kiro を追加。<code>classify_error_category</code> に <code>KIRO_AUTH</code> / <code>KIRO_QUOTA</code> を追加</td><td>小</td></tr>
+    <tr><td><code>tools/core/prompt_harness.py</code>、<code>config/prompt.yaml</code></td><td>エンジン名の対応に <code>kiro</code> を追加し、<code>kiro_edit_rules</code>（任意）を追加</td><td>小</td></tr>
+    <tr><td><code>tools/workspace/metadata_store.py</code>、<code>tools/nightly_task_worker.py</code></td><td>新しいエラー分類を登録し、連続失敗の集計対象に含める</td><td>小</td></tr>
+    <tr><td><code>config/models.yaml</code></td><td><code>kiro_default</code> の profile を追加（<code>routes</code> は変えない。切り替えは人が行う）</td><td>小</td></tr>
+    <tr><td><code>tests/</code></td><td>fake の kiro-cli と、client / runner / coordinator / 分類のテストを追加（既存の agy 用テストと同じ形）</td><td>中</td></tr>
+  </table>
+  <p class="note">設計文書の更新は本ブランチで済んでいる（ADR 0005、SBOS-DD-004、SBOS-DD-005、CONTEXT.md、ADR 0004 の追記）。</p>
+
+  <h3 class="section__sub">3.3 実装の順序</h3>
+  <div class="pipe">
+    <div class="pipe__box pipe__box--a"><div class="pipe__title">1. 実機確認</div>§4 の 8 項目を実 kiro-cli で確かめ、ADR 0005 を更新する</div>
+    <div class="pipe__arrow">▶</div>
+    <div class="pipe__box"><div class="pipe__title">2. 設定と起動</div>config_loader と kiro_client。fake の kiro-cli でテスト</div>
+    <div class="pipe__arrow">▶</div>
+    <div class="pipe__box"><div class="pipe__title">3. 経路の接続</div>Coordinator、llm_client、分類、夜間ワーカー</div>
+    <div class="pipe__arrow">▶</div>
+    <div class="pipe__box"><div class="pipe__title">4. 編集経路</div>kiro_runner、code_node、prompt 規則</div>
+  </div>
+</section>
+
+<section class="section" id="s4">
+  <h2 class="section__title">4. 未実装・未確認の事項</h2>
+  <p>コードは未変更である。下の表のうち V-1〜V-8 は、実装前に実機で確認する。結果によって設計が変わるものを、「決まらないときの既定値」に書いた。</p>
+  <table class="table">
+    <tr><th>ID</th><th>内容</th><th>状態</th><th>条件・既定値・決める人</th></tr>
+    <tr><td>V-1</td><td>標準入力だけ（位置引数なし）でプロンプトが渡せるか</td><td><span class="badge badge--warn">未確認</span></td><td>公式ドキュメントには「位置引数がなければ標準入力を全文読む」とある。実機で通らなければ、位置引数に変えて長さの上限を設計し直す。確認する人: 実装担当（実装着手前）</td></tr>
+    <tr><td>V-2</td><td><code>--trust-tools=</code>（空）で、ツール呼び出しが拒否されて応答だけが返るか</td><td><span class="badge badge--warn">未確認</span></td><td>通らなければ、読み取り系の最小集合を <code>--trust-tools</code> に指定する。確認する人: 実装担当</td></tr>
+    <tr><td>V-3</td><td><code>fs_read,fs_write</code> の指定が 3.4.0 で有効か（V2 のツール名の受け付けは 3.3.0 以上）</td><td><span class="badge badge--warn">未確認</span></td><td>無効なら V3 のツール ID を指定する。確認する人: 実装担当</td></tr>
+    <tr><td>V-4</td><td>標準出力に ANSI 制御文字やツールカードが混ざるか</td><td><span class="badge badge--warn">未確認</span></td><td>混ざるなら <code>--output-format stream-json</code> から最終メッセージを取り出す。確認する人: 実装担当</td></tr>
+    <tr><td>V-5</td><td>グローバル steering（<code>~/.kiro/steering/</code>）が JSON 応答の形式を乱すか</td><td><span class="badge badge--warn">未確認</span></td><td><code>expect_json</code> の応答を 5 回試し、1 回でも乱れたら専用 agent を作って <code>profile.agent</code> で指定する。steering を切り離せるかも確認する。確認する人: 実装担当</td></tr>
+    <tr><td>V-6</td><td>実行前後で作業ツリーに増えるファイル・ディレクトリ（<code>.kiro/</code> 配下など）</td><td><span class="badge badge--warn">未確認</span></td><td>増えるなら <code>GENERATED_ARTIFACT_GITIGNORE_ENTRIES</code> と <code>edit_guard</code> の保護対象に追加する。確認する人: 実装担当</td></tr>
+    <tr><td>V-7</td><td>認証失効・クォータ超過時の終了コードと標準エラーの文言</td><td><span class="badge badge--warn">未確認</span></td><td>公式の終了コードは 0、1、3、4 のみで、認証・クォータは 1 に含まれる。文言は無効な API キーなどで実測し、判定キーワードを決める。確認する人: 実装担当</td></tr>
+    <tr><td>V-8</td><td>未信頼ワークスペースの確認プロンプトで、非対話実行が止まらないか</td><td><span class="badge badge--warn">未確認</span></td><td>止まるなら <code>--trust-workspace</code> の採用を検討する。これは作業ツリーの <code>.kiro/</code>（hooks、MCP）を読み込ませる指定なので、採用前にユーザーへ確認する</td></tr>
+    <tr><td>Q-1</td><td>サテライトレビューのスキル（<code>.gemini/skills/satellite-ideation-reviewer</code>）を kiro 対応にするか</td><td><span class="badge badge--warn">未決定</span></td><td>このスキルは <code>agy_client</code> を直接呼ぶ。決まらないときの既定値: 対象外（agy のまま）。決める人: ユーザー（コード実装の完了後）</td></tr>
+    <tr><td>Q-2</td><td>認可関数 <code>authorize_agy_execution</code> と設定 <code>agy_external_send</code> の名称を中立な名前へ改名するか</td><td><span class="badge badge--warn">未決定</span></td><td>保存済みの state・メトリクスに影響する。既定値: 改名しない（互換維持）。決める人: ユーザー（kiro 経路の安定後）</td></tr>
+    <tr><td>Q-3</td><td>agy と kiro の共通コード（例外、プロセス終了処理）を共有モジュールに切り出すか</td><td><span class="badge badge--muted">任意</span></td><td>既定値: 切り出さない（YAGNI）。2 つ目の実装が安定してから別作業で判断する</td></tr>
+  </table>
+</section>
+
+<section class="section" id="s5">
+  <h2 class="section__title">5. 根拠</h2>
+  <table class="table">
+    <tr><th>主張</th><th>根拠（ソース・データ）</th></tr>
+    <tr><td>agy の起動は 1 か所に集まっている</td><td><code>agy_client.py</code> の <code>_run_agy</code> が <code>[agy, "--dangerously-skip-permissions", "-p", prompt]</code> を <code>subprocess.Popen</code> で起動する。<code>run_agy_text</code> と <code>run_agy_in_workdir</code> はどちらもここを呼ぶ</td></tr>
+    <tr><td>backend の値での切り替え構造が既にある</td><td><code>config_loader.py</code> の <code>ProfileConfig.backend</code> は <code>ollama</code> / <code>llama_server</code> / <code>agy</code> の Literal。<code>BackendExecutionCoordinator.execute</code> は <code>backend == "agy"</code> のときだけ Adapter を作り、他は <code>ValueError</code></td></tr>
+    <tr><td>呼び出し側は backend の値を見て分岐する</td><td><code>llm_client.py</code> は <code>profile.backend == "agy"</code> で agy 経路へ。<code>orchestrator_graph.py</code> の <code>_do_code_edit</code> は <code>engine_for_backend(profile.backend)</code> で編集エンジンを決める</td></tr>
+    <tr><td>エンジンの対応表は拡張しやすい形</td><td><code>prompt_harness.py</code> の <code>_CODER_ENGINE_RULES</code> は <code>{"agy": "agy_edit_rules"}</code>。<code>engine_for_backend</code> は現在、どの値でも <code>"agy"</code> を返す</td></tr>
+    <tr><td>失敗分類と夜間ワーカーの中断は agy 名で固定されている</td><td><code>metadata_store.py</code> の <code>ErrorCategory</code> に <code>AGY_AUTH</code> / <code>AGY_QUOTA</code> / <code>AGY_POLICY_DENIED</code>。<code>nightly_task_worker.py</code> が同じ 3 分類を数える。そのため kiro 用の分類を追加する必要がある</td></tr>
+    <tr><td>kiro-cli は非対話実行と標準入力に対応している</td><td>公式 Headless mode: <code>--no-interactive</code> と、位置引数が無いときの標準入力の全文読み取り。<code>kiro-cli chat --help</code>（3.4.0）に <code>--no-interactive</code>、<code>--trust-tools</code>、<code>--model</code>、<code>--agent</code>、<code>--output-format</code> がある</td></tr>
+    <tr><td>権限を絞れる</td><td>公式 Headless mode: <code>--trust-tools</code> で信頼するツールを列挙できる。<code>fs_write</code> のような V2 名は 3.3.0 以上で V3 の同じ権限区分のツール全体（<code>delete_file</code> を含む）を信頼する。<code>--trust-tools=</code> は「何も信頼しない」</td></tr>
+    <tr><td>終了コードで細かく判別できない</td><td>公式 Exit codes: 0 成功、1 一般的な失敗（認証エラーを含む）、3 MCP 起動失敗、4 agent・mode が使えない</td></tr>
+    <tr><td>ハーネスを明示するのが推奨</td><td>公式 Headless mode: 名前を付けない非対話実行は V2 で動く場合があるため、<code>--v2</code> または <code>--v3</code> を付ける</td></tr>
+  </table>
+</section>
+
+<section class="section" id="s6">
+  <h2 class="section__title">6. 出典</h2>
+  <ul class="list">
+    <li>Kiro 公式「Headless mode」 https://kiro.dev/docs/cli/headless.md（確認日 2026-12-07）</li>
+    <li>Kiro 公式「CLI commands」 https://kiro.dev/docs/reference/cli-commands.md（確認日 2026-12-07）</li>
+    <li>Kiro 公式「Exit codes」 https://kiro.dev/docs/reference/exit-codes.md（確認日 2026-12-07）</li>
+    <li>Kiro 公式「Upgrade from CLI 2.x」 https://kiro.dev/docs/cli/v3.md（確認日 2026-12-07）</li>
+    <li>検証環境の <code>kiro-cli --version</code>（3.4.0）と <code>kiro-cli chat --help</code>（確認日 2026-12-07）</li>
+    <li>リポジトリ内: ADR 0001〜0005、SBOS-DD-004、SBOS-DD-005、<code>tools/backends/</code> 配下と <code>tools/core/orchestrator_graph.py</code>（develop 847433d）</li>
+  </ul>
+  <p class="note">公式ドキュメントの内容は取得日時点のものである。本レポートで「未確認」とした挙動は、実機では確かめていない。</p>
+</section>
+
+</main>
+</body>
+</html>
