@@ -12,6 +12,7 @@ ADR 0005 に従い、agy_client と構造をそろえつつコードは共有し
 import contextlib
 import logging
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -194,6 +195,26 @@ def classify_kiro_exit(message: str, returncode: int) -> KiroExitError:
     return KiroExitError(message, returncode=returncode)
 
 
+_MODEL_ID_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+# profile.model にこの値(または空)を指定すると --model を渡さず、kiro-cli 側の既定モデルを使う。
+KIRO_DEFAULT_MODEL_SENTINEL = "kiro-default"
+
+
+def resolve_kiro_model_args(model: Optional[str]) -> list[str]:
+    """profile.model から kiro-cli の `--model` 引数を決める.
+
+    - 空、または "kiro-default" なら指定しない (kiro-cli の既定モデルを使う)。
+    - それ以外はモデル ID として検証し、`["--model", <id>]` を返す。
+      先頭が `-` の値などはオプション注入になり得るため、英数字始まりの ID だけを許可する。
+    """
+    value = (model or "").strip()
+    if not value or value == KIRO_DEFAULT_MODEL_SENTINEL:
+        return []
+    if not _MODEL_ID_PATTERN.match(value):
+        raise ValueError(f"kiro のモデルIDが不正です: {value!r}")
+    return ["--model", value]
+
+
 def resolve_kiro_executable() -> str:
     """kiro-cli 実行ファイルのパスを解決する.
 
@@ -254,6 +275,7 @@ def _run_kiro(
     operation: Literal["text", "edit", "review"],
     trust_tools_arg: str,
     agent_name: str,
+    model: Optional[str] = None,
 ) -> str:
     """kiro-cli を専用 agent 付きで非対話起動し、stdout(str)を返す.
 
@@ -268,6 +290,8 @@ def _run_kiro(
     authorize_agy_execution(project_key=project_key, operation=operation, cwd=cwd)
     kiro_exe = resolve_kiro_executable()
     cmd = [kiro_exe, "chat", "--v3", "--no-interactive", "--agent", agent_name, trust_tools_arg]
+    model_arg = resolve_kiro_model_args(model)
+    cmd.extend(model_arg)
 
     popen_kwargs: dict[str, Any] = {}
     if not sys.platform.startswith("win"):
@@ -306,6 +330,7 @@ def run_kiro_text(
     timeout: int = 180,
     cwd: str,
     project_key: Optional[str] = None,
+    model: Optional[str] = None,
 ) -> str:
     """kiro-cli をテキスト応答用に起動する (ツールを一切信頼しない)."""
     return _run_kiro(
@@ -316,6 +341,7 @@ def run_kiro_text(
         operation="text",
         trust_tools_arg=TEXT_TRUST_TOOLS_ARG,
         agent_name=TEXT_AGENT_NAME,
+        model=model,
     )
 
 
@@ -325,6 +351,7 @@ def run_kiro_in_workdir(
     cwd: str,
     timeout: int = 1200,
     project_key: Optional[str] = None,
+    model: Optional[str] = None,
 ) -> str:
     """kiro-cli を指定ワークツリーで編集実行用に起動する.
 
@@ -340,4 +367,5 @@ def run_kiro_in_workdir(
         operation="edit",
         trust_tools_arg=EDIT_TRUST_TOOLS_ARG,
         agent_name=EDIT_AGENT_NAME,
+        model=model,
     )

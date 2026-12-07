@@ -126,6 +126,7 @@ def _do_kiro_llm_call(
             timeout=kiro_timeout,
             cwd=tmp_dir,
             project_key=project_key,
+            model=profile.model,
         )
 
     return _parse_llm_output(raw_output, expect_json)

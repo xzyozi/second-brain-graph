@@ -679,6 +679,7 @@ def code_node(state: GraphState) -> GraphState:
                     timeout=profile.timeout or 1200,
                     allowed_new_file_globs=allowed_globs,
                     project_key=state.get("project_key"),
+                    model=profile.model,
                 )
             raise CoderRunError(
                 f"Unsupported coder engine '{engine}' for backend '{profile.backend}'"

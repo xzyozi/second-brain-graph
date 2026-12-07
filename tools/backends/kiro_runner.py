@@ -38,6 +38,7 @@ def run_kiro_edit(
     timeout: int = 1200,
     allowed_new_file_globs: Optional[List[str]] = None,
     project_key: Optional[str] = None,
+    model: Optional[str] = None,
 ) -> bool:
     """kiro-cli にコード編集を行わせる.
 
@@ -66,6 +67,7 @@ def run_kiro_edit(
                 cwd=cwd,
                 timeout=timeout,
                 project_key=project_key,
+                model=model,
             )
         except AgyPolicyDeniedError as e:
             policy_denied = True
