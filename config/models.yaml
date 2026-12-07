@@ -58,3 +58,11 @@ backend_execution:
       backend: "agy"
       model: "agy-default"
       timeout: 1200
+
+    # Kiro CLI (ADR 0005)。routes はこの profile を指していない (自動 fallback はしない)。
+    # 切り替える場合は、上の routes の向き先を "kiro_default" に書き換える。
+    # model は kiro-cli 側の既定モデルを使う識別子であり、現状は実行時に参照しない。
+    kiro_default:
+      backend: "kiro"
+      model: "kiro-default"
+      timeout: 1200
