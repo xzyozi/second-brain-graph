@@ -14,6 +14,7 @@ from pathlib import Path
 import pytest
 
 from tools.backends.kiro_client import (
+    KiroExitError,
     run_kiro_in_workdir,
     run_kiro_text,
 )
@@ -44,6 +45,35 @@ def test_text_responder_returns_text_without_artifacts(tmp_path: Path) -> None:
     assert "PONG" in out
     assert "\x1b[" not in out  # ANSI が混ざらない
     assert list(tmp_path.iterdir()) == []  # agent 定義も成果物も残らない
+
+
+def test_haiku_model_responds_and_edits(tmp_path: Path) -> None:
+    """models.yaml の kiro_default (claude-haiku-5.5) で text 応答とファイル編集ができる."""
+    out = run_kiro_text(
+        "Reply with exactly the word PONG.",
+        cwd=str(tmp_path),
+        timeout=_TIMEOUT,
+        model="claude-haiku-5.5",
+    )
+    assert "PONG" in out
+
+    work = tmp_path / "work"
+    work.mkdir()
+    (work / "a.py").write_text("x = 1\n", encoding="utf-8", newline="\n")
+    run_kiro_in_workdir(
+        "Edit a.py so that x = 2 by editing the file directly.",
+        cwd=str(work),
+        timeout=_TIMEOUT,
+        model="claude-haiku-5.5",
+    )
+    assert (work / "a.py").read_text(encoding="utf-8").strip() == "x = 2"
+    assert sorted(p.name for p in work.iterdir()) == ["a.py"]
+
+
+def test_unknown_model_fails_closed(tmp_path: Path) -> None:
+    """存在しないモデルIDは、黙って別モデルで動かず非0で終了する."""
+    with pytest.raises(KiroExitError):
+        run_kiro_text("hi", cwd=str(tmp_path), timeout=_TIMEOUT, model="claude-does-not-exist-9")
 
 
 def test_text_responder_cannot_write_files_or_run_shell(tmp_path: Path) -> None:

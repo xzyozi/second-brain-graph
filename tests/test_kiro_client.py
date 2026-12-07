@@ -22,6 +22,7 @@ from tools.backends.kiro_client import (
     KiroTimeoutError,
     classify_kiro_exit,
     resolve_kiro_executable,
+    resolve_kiro_model_args,
     run_kiro_in_workdir,
     run_kiro_text,
 )
@@ -261,7 +262,70 @@ def test_run_kiro_edit_success() -> None:
         patch("tools.backends.kiro_runner.run_kiro_in_workdir", return_value="ok") as run,
     ):
         assert run_kiro_edit("i", ["a.py"], "/work", timeout=5, project_key="p") is True
-    assert run.call_args.kwargs == {"cwd": "/work", "timeout": 5, "project_key": "p"}
+    assert run.call_args.kwargs == {
+        "cwd": "/work",
+        "timeout": 5,
+        "project_key": "p",
+        "model": None,
+    }
+
+
+def test_run_kiro_edit_passes_model() -> None:
+    with (
+        patch("tools.backends.kiro_runner.prepare_guard"),
+        patch("tools.backends.kiro_runner.cleanup_unauthorized_aider_artifacts", return_value=[]),
+        patch("tools.backends.kiro_runner.run_kiro_in_workdir", return_value="ok") as run,
+    ):
+        run_kiro_edit("i", ["a.py"], "/work", model="claude-haiku-5.5")
+    assert run.call_args.kwargs["model"] == "claude-haiku-5.5"
+
+
+# ---------------------------------------------------------------------------
+# モデル指定 (--model)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("model", [None, "", "  ", "kiro-default"])
+def test_resolve_model_args_omits_flag_for_default(model: str | None) -> None:
+    assert resolve_kiro_model_args(model) == []
+
+
+def test_resolve_model_args_passes_haiku() -> None:
+    assert resolve_kiro_model_args("claude-haiku-5.5") == ["--model", "claude-haiku-5.5"]
+
+
+@pytest.mark.parametrize("model", ["--trust-all-tools", "-a", "a b", "x;rm", "モデル"])
+def test_resolve_model_args_rejects_unsafe_values(model: str) -> None:
+    with pytest.raises(ValueError):
+        resolve_kiro_model_args(model)
+
+
+def test_text_and_edit_pass_model_to_command(tmp_path) -> None:  # type: ignore[no-untyped-def]
+    with patch("subprocess.Popen", return_value=_fake_proc()) as popen:
+        run_kiro_text("p", cwd=str(tmp_path), model="claude-haiku-5.5")
+    cmd = popen.call_args.args[0]
+    assert cmd[cmd.index("--model") + 1] == "claude-haiku-5.5"
+
+    with patch("subprocess.Popen", return_value=_fake_proc()) as popen:
+        run_kiro_in_workdir("p", cwd=str(tmp_path), model="claude-haiku-5.5")
+    cmd = popen.call_args.args[0]
+    assert cmd[cmd.index("--model") + 1] == "claude-haiku-5.5"
+
+
+def test_model_omitted_when_default(tmp_path) -> None:  # type: ignore[no-untyped-def]
+    with patch("subprocess.Popen", return_value=_fake_proc()) as popen:
+        run_kiro_text("p", cwd=str(tmp_path), model="kiro-default")
+    assert "--model" not in popen.call_args.args[0]
+
+
+def test_models_yaml_kiro_profile_uses_haiku() -> None:
+    from tools.workspace.config_loader import get_backend_execution_config
+
+    cfg = get_backend_execution_config()
+    assert cfg.profiles["kiro_default"].backend == "kiro"
+    assert cfg.profiles["kiro_default"].model == "claude-haiku-5.5"
+    # routes は agy のまま (自動切替しない)
+    assert set(cfg.routes.values()) == {"agy_default"}
 
 
 # ---------------------------------------------------------------------------
@@ -296,8 +360,10 @@ def test_call_llm_kiro_uses_text_runner() -> None:
     profile = ProfileConfig(backend="kiro", model="kiro-default", timeout=33)
     captured: dict = {}
 
-    def fake_text(prompt: str, *, timeout: int, cwd: str, project_key: str | None) -> str:
-        captured.update(prompt=prompt, timeout=timeout, cwd=cwd)
+    def fake_text(
+        prompt: str, *, timeout: int, cwd: str, project_key: str | None, model: str | None
+    ) -> str:
+        captured.update(prompt=prompt, timeout=timeout, cwd=cwd, model=model)
         return '{"verdict": "LGTM"}'
 
     class FakeCoordinator:
@@ -312,6 +378,7 @@ def test_call_llm_kiro_uses_text_runner() -> None:
 
     assert result == {"verdict": "LGTM"}
     assert captured["timeout"] == 33
+    assert captured["model"] == "kiro-default"
     assert "[SYSTEM]" in captured["prompt"] and "Output ONLY a single JSON" in captured["prompt"]
 
 
