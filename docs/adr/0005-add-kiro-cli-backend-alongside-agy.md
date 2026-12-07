@@ -29,6 +29,7 @@ agy が使えない環境（未導入、認証・クォータの枯渇）でも�
    | コード編集 | agent `sbos-edit`（`tools: ["read", "write"]`、`shell`・`web_fetch`・`web_search`・`subagent` を deny）。サテライトの作業ツリーを cwd とし、`--trust-tools=fs_read,fs_write` を併用する |
    | agent 定義の配置 | `--agent` は名前解決のみでパス指定できない。起動前に cwd の `.kiro/agents/` へ定義を生成し、終了後（失敗・タイムアウト時を含む）に自分が作ったファイルとディレクトリだけ削除する。同名ファイルが既にあれば上書きせず中止する。agent が見つからなければ kiro-cli は非0で終了するため、制限なしでは動かない |
    | `--trust-all-tools` | 使わない（最小権限） |
+   | モデル | `profile.model` を `--model` に渡す。`models.yaml` の `kiro_default` は `claude-haiku-5.5`（0.06x credits、最安）。`kiro-default` または空を指定すると `--model` を渡さず、kiro-cli の既定モデル（auto）を使う。モデルIDは英数字始まりの `[A-Za-z0-9._-]` のみ許可し、オプション注入を防ぐ。存在しないIDは kiro-cli が非0で終了するため、別モデルへ黙って切り替わらない |
    | 認証 | Kiro CLI のログイン情報、または環境変数 `KIRO_API_KEY`。母艦は認証情報を読まず、記録しない |
 
 5. 外部送信ポリシー（ADR 0004 の `agy_external_send`）は **kiro にも同じ設定を適用する**。許可リストと秘密ファイル拒否を別設定に分けない。認可関数 `authorize_agy_execution` を kiro の起動前にも呼ぶ。関数名の改名は後続作業とし、本 ADR では互換のため維持する。
