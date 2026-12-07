@@ -4,7 +4,9 @@ Windows (cp932) で、ruff や git が出力した UTF-8 の日本語を run_cmd
 UnicodeDecodeError となり、stdout が None になる不具合の回帰テスト。
 """
 
+import subprocess
 import sys
+from pathlib import Path
 
 from tools.core.orchestrator_graph import run_cmd
 
@@ -49,3 +51,42 @@ def test_run_cmd_replaces_invalid_bytes_instead_of_dropping_output() -> None:
     assert res.stdout is not None
     assert res.stdout.startswith("ok:")
     assert res.stdout.endswith(":end")
+
+
+def _git(repo: Path, *args: str) -> None:
+    subprocess.run(
+        ["git", "-c", "user.name=t", "-c", "user.email=t@example.com", *args],
+        cwd=repo,
+        check=True,
+        capture_output=True,
+    )
+
+
+def test_get_git_diff_reads_japanese_content(tmp_path: Path) -> None:
+    """review_node が使う git diff が、日本語を含む差分を読めて None にならない.
+
+    cp932 では読めない UTF-8 のバイト列を含む差分で、GitDiffError('NoneType' ...) になる回帰テスト。
+    """
+    from tools.workspace.git_utils import get_git_diff
+
+    _git(tmp_path, "init", "-q")
+    target = tmp_path / "a.py"
+    target.write_bytes("x = 1\n".encode("utf-8"))
+    _git(tmp_path, "add", "a.py")
+    _git(tmp_path, "commit", "-qm", "init")
+    target.write_bytes("x = 2  # 検索を高速化する\n".encode("utf-8"))
+
+    diff = get_git_diff(cwd=str(tmp_path))
+
+    assert "検索を高速化する" in diff
+
+
+def test_get_current_branch_still_works(tmp_path: Path) -> None:
+    from tools.workspace.git_utils import get_current_branch
+
+    _git(tmp_path, "init", "-q", "-b", "feature-x")
+    (tmp_path / "a.txt").write_bytes(b"a")
+    _git(tmp_path, "add", "a.txt")
+    _git(tmp_path, "commit", "-qm", "init")
+
+    assert get_current_branch(str(tmp_path)) == "feature-x"
