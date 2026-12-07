@@ -66,6 +66,8 @@ class ErrorCategory(str, Enum):
     AGY_AUTH = "AGY_AUTH"
     AGY_QUOTA = "AGY_QUOTA"
     AGY_POLICY_DENIED = "AGY_POLICY_DENIED"
+    KIRO_AUTH = "KIRO_AUTH"
+    KIRO_QUOTA = "KIRO_QUOTA"
 
 
 # 後方互換性および TypedDict アノテーション用の Literal エイリアス
@@ -101,6 +103,8 @@ ErrorCategoryLiteral = Literal[
     "AGY_AUTH",
     "AGY_QUOTA",
     "AGY_POLICY_DENIED",
+    "KIRO_AUTH",
+    "KIRO_QUOTA",
 ]
 
 

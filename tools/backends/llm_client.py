@@ -11,6 +11,7 @@ from openai import OpenAI
 
 from tools.backends.agy_client import run_agy_text
 from tools.backends.backend_coordinator import get_coordinator
+from tools.backends.kiro_client import run_kiro_text
 from tools.core.sanitizer import sanitize_text
 from tools.workspace.config_loader import ProfileConfig, get_model_params
 
@@ -98,6 +99,39 @@ def _do_agy_llm_call(
     return _parse_llm_output(raw_output, expect_json)
 
 
+def _do_kiro_llm_call(
+    clean_system_prompt: str,
+    clean_user_prompt: str,
+    expect_json: bool,
+    timeout: int,
+    profile: ProfileConfig,
+    project_key: Optional[str],
+) -> Dict[str, Any]:
+    """kiro-cli をテキスト応答器として呼び出す (ADR 0005).
+
+    cwd は空の一時ディレクトリとし、ツールを一切信頼しない設定で起動する。
+    """
+    prompt = f"[SYSTEM]\n{clean_system_prompt}\n\n[USER]\n{clean_user_prompt}"
+    if expect_json:
+        prompt += (
+            "\n\n[OUTPUT FORMAT]\n"
+            "Output ONLY a single JSON object. Do not include code fences, "
+            "explanations, or any text before or after the JSON object."
+        )
+
+    kiro_timeout = profile.timeout or timeout
+    with tempfile.TemporaryDirectory(prefix="kiro_llm_") as tmp_dir:
+        raw_output = run_kiro_text(
+            prompt,
+            timeout=kiro_timeout,
+            cwd=tmp_dir,
+            project_key=project_key,
+            model=profile.model,
+        )
+
+    return _parse_llm_output(raw_output, expect_json)
+
+
 def call_llm(
     role: str,
     system_prompt: str,
@@ -140,6 +174,11 @@ def call_llm(
 
         if profile.backend == "agy":
             return _do_agy_llm_call(
+                clean_system_prompt, clean_user_prompt, expect_json, timeout, profile, project_key
+            )
+
+        if profile.backend == "kiro":
+            return _do_kiro_llm_call(
                 clean_system_prompt, clean_user_prompt, expect_json, timeout, profile, project_key
             )
 
