@@ -2132,6 +2132,15 @@ def ci_watch_node(state: GraphState) -> GraphState:
             state["status"] = "COMPLETED"
             return state
 
+    except FileNotFoundError as e:
+        # gh が見つからない。watch_ci=True は CI の確認を求める設定のため、成功にはしない。
+        logger.error(f"GitHub CLI (gh) not found in ci_watch_node: {e}")
+        state["status"] = "FAILED_SYSTEM"
+        state["error_category"] = "SYSTEM_ERROR"
+        state["error"] = (
+            "GitHub CLI (gh) が見つかりません。CI 監視 (watch_ci) には gh が必要です。"
+            "gh をインストールして認証するか、watch_ci を無効にしてください。"
+        )
     except Exception as e:
         logger.error(f"Error in ci_watch_node: {e}")
         state["status"] = "FAILED_SYSTEM"
