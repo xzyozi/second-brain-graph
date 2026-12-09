@@ -98,7 +98,12 @@ def run_cmd(
     input_str: Optional[str] = None,
     timeout: int = 300,
 ) -> subprocess.CompletedProcess:
-    """外部プロセス呼び出しの一元化ラッパー。タイムアウト時は ProcessTimeoutError を送出する。"""
+    """外部プロセス呼び出しの一元化ラッパー。タイムアウト時は ProcessTimeoutError を送出する。
+
+    出力は OS の既定文字コード(Windows では cp932)ではなく UTF-8 で読む。ruff や git は
+    UTF-8 で出力するため、既定のままだと日本語を含む出力で UnicodeDecodeError となり、
+    stdout が None になる。不正なバイト列は置換文字にして、出力を失わせない。
+    """
     try:
         return subprocess.run(
             cmd,
@@ -106,6 +111,8 @@ def run_cmd(
             input=input_str,
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=timeout,
         )
     except subprocess.TimeoutExpired as e:

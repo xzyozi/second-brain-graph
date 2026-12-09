@@ -29,6 +29,8 @@ def get_git_diff(cwd: Optional[str] = None, base_branch: Optional[str] = None) -
             cwd=cwd,
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             check=False,
             timeout=30,
         )
@@ -38,6 +40,8 @@ def get_git_diff(cwd: Optional[str] = None, base_branch: Optional[str] = None) -
             cwd=cwd,
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             check=False,
             timeout=60,
         )
@@ -56,6 +60,8 @@ def get_git_diff(cwd: Optional[str] = None, base_branch: Optional[str] = None) -
                     cwd=cwd,
                     capture_output=True,
                     text=True,
+                    encoding="utf-8",
+                    errors="replace",
                     check=False,
                     timeout=60,
                 )
@@ -67,6 +73,8 @@ def get_git_diff(cwd: Optional[str] = None, base_branch: Optional[str] = None) -
                     cwd=cwd,
                     capture_output=True,
                     text=True,
+                    encoding="utf-8",
+                    errors="replace",
                     check=False,
                     timeout=60,
                 )
@@ -88,6 +96,8 @@ def get_git_diff(cwd: Optional[str] = None, base_branch: Optional[str] = None) -
                     cwd=cwd,
                     capture_output=True,
                     text=True,
+                    encoding="utf-8",
+                    errors="replace",
                     check=False,
                     timeout=60,
                 )
@@ -112,6 +122,8 @@ def get_current_branch(cwd: Optional[str] = None) -> Optional[str]:
             cwd=cwd,
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             check=False,
             timeout=30,
         )
