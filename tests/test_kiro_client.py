@@ -397,3 +397,40 @@ def test_classify_error_category_for_kiro() -> None:
     )
     # 既存の agy 判定は変わらない
     assert classify_error_category(RuntimeError("status 401")) == "AGY_AUTH"
+
+
+_PREFIX = "kiro process failed with returncode 1: "
+
+
+@pytest.mark.parametrize(
+    ("message", "expected_category"),
+    [
+        # 認証失効 (公式ドキュメントの記述に基づく文言。実機の文言は未取得)
+        (_PREFIX + "Error: not signed in. Run kiro-cli login", "KIRO_AUTH"),
+        (_PREFIX + "Please sign in again to continue", "KIRO_AUTH"),
+        (
+            _PREFIX
+            + "AccessDeniedException: The security token included in the request is expired",
+            "KIRO_AUTH",
+        ),
+        (_PREFIX + '{"errorType":"ExpiredTokenException"}', "KIRO_AUTH"),
+        # クォータ・スロットリング
+        (
+            _PREFIX + '{"errorType":"ThrottlingException","retryErrorType":"THROTTLING"}',
+            "KIRO_QUOTA",
+        ),
+        (_PREFIX + "You have reached your monthly credit limit", "KIRO_QUOTA"),
+        (_PREFIX + "Usage limit exceeded for this billing period", "KIRO_QUOTA"),
+        # 実機で取得した実データ: 存在しないモデル。認証でもクォータでもない
+        (
+            _PREFIX
+            + "Error: The model 'x' is not available. (code -32000): "
+            + '{"errorType":"InvalidModelError","retryErrorType":"CLIENT_ERROR"}',
+            "SYSTEM_ERROR",
+        ),
+    ],
+)
+def test_classify_error_category_kiro_messages(message: str, expected_category: str) -> None:
+    from tools.core.orchestrator_graph import classify_error_category
+
+    assert classify_error_category(KiroRunError(message)) == expected_category
