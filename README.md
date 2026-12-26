@@ -40,7 +40,7 @@
 │   │   ├── agy_policy.py           # agy 外部送信ポリシー・許可リスト検証
 │   │   ├── agy_runner.py           # agy コード編集実行エンジン
 │   │   ├── backend_coordinator.py  # バックエンド実行調停 (agy / GPUリース)
-│   │   ├── jev_adapter.py          # JEV (Zero-Decode判定エンジン) 連携アダプター
+│   │   ├── jev_adapter.py          # JEV (Zero-Decode判定エンジン) 連携アダプター (pyproject.toml: jev-localsystem)
 │   │   └── llm_client.py           # LLM / agy テキスト応答ラッパー
 │   ├── workspace/                  # ワークスペース・GitHub Issues SSOT 基盤
 │   │   ├── github_issues.py        # GitHub Issues 共通取得・フィクスチャ解決層
@@ -61,9 +61,6 @@
 │   ├── nightly_task_worker.py      # 夜間自律タスクワーカー
 │   ├── add_project.py              # 新規衛星プロジェクト登録・ラベル同期
 │   └── doctor.py                   # サテライト受入態勢・環境診断ツール
-│
-├── submodules/                     # 内部組み込みモジュール (Git Submodule)
-│   └── jev-localsystem/            # JEV Zero-Decode ローカル判定推論基盤
 │
 ├── metadata/                       # メタデータおよびテンプレート格納ディレクトリ
 │   ├── .project-registry.json      # 衛星中央台帳 (PROJECT_KEY -> パス・repo マッピング)

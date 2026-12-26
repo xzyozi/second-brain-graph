@@ -26,7 +26,7 @@
 ### 1.1 計画適合性検問ゲート (`spec_draft_node` / Defense 0: JEV Plan Conformance)
 
 * **目的**: コード編集エンジン（現行 agy）による本格的なコード生成に入る前に、Planner LLM が策定した `impl_plan`（Definition of Done / 実装方針計画）が Issue の要求仕様を逸脱・肥大化（YAGNI 違反・勝手な機能追加）させていないかを水際で検証し、計算資源（agy の利用枠）の無駄な浪費と後段の失敗を未然に防止する。
-* **判定方式**: Zero-Decode 高速判定基盤 JEV (`submodules/jev-localsystem`) の `NoulTask`（規程適合判定）による 39ms 1トークン推論。
+* **判定方式**: Zero-Decode 高速判定基盤 JEV (`jev-localsystem` / `pyproject.toml` 管理) の `NoulTask`（規程適合判定）による 39ms 1トークン推論。
 * **入力パラメータ**:
   1. `instruction`: Issue 本文および要求仕様
   2. `target_files`: 対象ファイル一覧
@@ -87,7 +87,7 @@
 ### 3.1.1 JEV レビュー合否二次検問ゲート (`review_node` / Defense 3.1: JEV Review Conformance)
 
 * **目的**: Reviewer LLM による JSON 出力の揺らぎや誤認識、パース不備による甘い合否判定を排除し、Reviewer LLM が `LGTM` と判定したコード差分に対して、JEV (Zero-Decode) による決定論的な裏取り検証（二次検問）を行う。未実装の要件や要求外の実装、テスト不整合を水際で遮断する。
-* **判定方式**: Zero-Decode 高速判定基盤 JEV (`submodules/jev-localsystem`) の `NoulTask`（規程適合判定）による 39ms 1トークン推論。
+* **判定方式**: Zero-Decode 高速判定基盤 JEV (`jev-localsystem` / `pyproject.toml` 管理) の `NoulTask`（規程適合判定）による 39ms 1トークン推論。
 * **入力パラメータ**:
   1. `instruction`: Issue 本文および要求仕様
   2. `impl_plan`: Planner LLM が策定した実装計画 (DoD)

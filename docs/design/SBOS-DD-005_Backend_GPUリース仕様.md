@@ -10,7 +10,7 @@
 | 対象コンポーネント | `tools/backends/backend_coordinator.py`、`tools/models/gguf_manager.py`、`tools/workspace/config_loader.py`、`tools/backends/llm_client.py` |
 | 役割               | LLMプロファイル検証、agy / kiro backendの実行、JEV用Ollamaの据え置き、GPUリース管理、外部送信ポリシーの適用                       |
 
-> **現行構成**: JEVを除くLLM処理はagy backendへルーティングする。JEV（`tools/backends/jev_adapter.py`、`submodules/jev-localsystem`、`tools/screen_issues.py`）だけは本書のroutes/profilesを経由せず、Ollama（既定モデル `qwen2.5:0.5b`）へ直接接続する。Aiderとllama-serverはruntimeから退役し、旧資産はlegacy/archiveに保存する。
+> **現行構成**: JEVを除くLLM処理はagy backendへルーティングする。JEV（`tools/backends/jev_adapter.py`、`jev-localsystem`、`tools/screen_issues.py`）だけは本書のroutes/profilesを経由せず、Ollama（既定モデル `qwen2.5:0.5b`）へ直接接続する。Aiderとllama-serverはruntimeから退役し、旧資産はlegacy/archiveに保存する。
 >
 > **実装済み（ADR 0005）**: Kiro CLI を第2の実行可能バックエンド `kiro` として agy と並存させる。`routes` の向き先は agy のままで、kiro への切り替えは設定変更による人の判断とする。実機確認の結果は ADR 0005 を正本とする。
 
@@ -24,7 +24,7 @@ Epic #116のagy移行は実装済みである。`intent → routes → profile �
 
 ### 1.1 本書の対象外（据え置き）
 
-**JEV（`tools/backends/jev_adapter.py`、`submodules/jev-localsystem`、`tools/screen_issues.py`）は本書の `routes` / `profiles` を経由せず、Ollama（既定モデル `qwen2.5:0.5b`、環境変数 `JEV_MODEL` で上書き）へ直接接続する。** JEV は Zero-Decode（logprobs）を使うため agy へ置き換えられず、Epic #116 でも据え置きとする。したがって、**agy へ移行した後も Ollama の実行環境は運用上必要**である。JEV は利用できない場合に判定をバイパスする（フェイルオープン、DD-006 §1.1・§3.1.1）。
+**JEV（`tools/backends/jev_adapter.py`、`jev-localsystem`、`tools/screen_issues.py`）は本書の `routes` / `profiles` を経由せず、Ollama（既定モデル `qwen2.5:0.5b`、環境変数 `JEV_MODEL` で上書き）へ直接接続する。** JEV は Zero-Decode（logprobs）を使うため agy へ置き換えられず、Epic #116 でも据え置きとする。したがって、**agy へ移行した後も Ollama の実行環境は運用上必要**である。JEV は利用できない場合に判定をバイパスする（フェイルオープン、DD-006 §1.1・§3.1.1）。
 
 ## 2. 設定モデルとスキーマ (`config/models.yaml`)
 

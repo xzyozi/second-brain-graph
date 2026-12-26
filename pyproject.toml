@@ -22,6 +22,7 @@ dependencies = [
     "tree-sitter-rust",
     "tree-sitter-typescript",
     "pyyaml>=6.0",
+    "jev-localsystem @ git+https://github.com/xzyozi/jev-localsystem.git@main",
 ]
 
 [project.optional-dependencies]
@@ -48,7 +49,6 @@ exclude = [
     ".venv",
     "tools/.cache",
     "projects",
-    "submodules",
     "legacy",
 ]
 
@@ -72,7 +72,7 @@ check_untyped_defs = true
 no_implicit_optional = true
 strict_optional = true
 ignore_missing_imports = true
-exclude = "(projects|tmp|bunri|submodules|legacy)/"
+exclude = "(projects|tmp|bunri|legacy)/"
 
 # ==========================================
 # Testing (Pytest)
