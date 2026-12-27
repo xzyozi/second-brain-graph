@@ -1,25 +1,17 @@
 #!/usr/bin/env python3
 """tools/backends/jev_adapter.py - JEV (Judge & Evaluation via Vectorized-logits) 連携アダプター (PM-053, DD-006 §1.1).
 
-submodules/jev-localsystem を内部モジュールとしてロードし、
+pyproject.toml 管理の jev-localsystem (jev パッケージ) をロードし、
 Zero-Decode（1トークン推論 ＋ Logprobs抽出）による超高速規程適合判定を提供します。
 """
 
 import logging
 import os
-import sys
-from pathlib import Path
 from typing import Any, List, Optional, Tuple
 
 logger = logging.getLogger("jev_adapter")
 
-# 1. JEV Core SDK のパス解決とインポート
-_PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
-_JEV_SRC = _PROJECT_ROOT / "submodules" / "jev-localsystem" / "src"
-
-if str(_JEV_SRC) not in sys.path and _JEV_SRC.exists():
-    sys.path.insert(0, str(_JEV_SRC))
-
+# 1. JEV Core SDK のインポート
 try:
     from jev import JudgePipeline, JudgeRequestDTO, JudgeResponseDTO
 
@@ -27,8 +19,8 @@ try:
 except ImportError:
     _JEV_AVAILABLE = False
     logger.warning(
-        f"JEV Core SDK could not be imported from {_JEV_SRC}. "
-        "Make sure 'git submodule update --init' has been executed."
+        "JEV Core SDK (jev-localsystem) could not be imported. "
+        "Make sure dependencies are synced via 'uv sync'."
     )
 
     class JudgeRequestDTO:  # type: ignore[no-redef]

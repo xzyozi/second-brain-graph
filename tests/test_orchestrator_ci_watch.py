@@ -257,3 +257,32 @@ def test_workflow_conditional_edges() -> None:
     assert check_route_ci({"status": "COMPLETED"}) == "end"
     assert check_route_ci({"status": "retry_code"}) == "code_node"
     assert check_route_ci({"status": "FAILED_CI"}) == "escalate_node"
+
+
+def test_ci_watch_node_gh_not_installed_gives_clear_error(tmp_path: Path) -> None:
+    """gh が見つからない場合、原因が分かるメッセージで失敗する。
+
+    watch_ci=True は CI の確認を求める設定のため、確認できないまま成功にはしない。
+    以前は `[WinError 2] 指定されたファイルが見つかりません` だけが error に入り、原因が分からなかった。
+    """
+    state: GraphState = {
+        "issue_id": "ISSUE-171",
+        "cwd": str(tmp_path),
+        "status": "COMPLETED",
+        "watch_ci": True,
+        "ci_round": 0,
+        "max_ci_round": 2,
+        "ci_timeout_seconds": 10,
+        "ci_poll_interval": 0.01,
+    }
+
+    with patch(
+        "tools.core.orchestrator_graph.run_cmd",
+        side_effect=FileNotFoundError(2, "No such file or directory"),
+    ):
+        new_state = ci_watch_node(state)
+
+    assert new_state["status"] == "FAILED_SYSTEM"
+    error = new_state["error"] or ""
+    assert "gh" in error and "watch_ci" in error
+    assert new_state["error_category"] == "SYSTEM_ERROR"

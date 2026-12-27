@@ -98,7 +98,12 @@ def run_cmd(
     input_str: Optional[str] = None,
     timeout: int = 300,
 ) -> subprocess.CompletedProcess:
-    """外部プロセス呼び出しの一元化ラッパー。タイムアウト時は ProcessTimeoutError を送出する。"""
+    """外部プロセス呼び出しの一元化ラッパー。タイムアウト時は ProcessTimeoutError を送出する。
+
+    出力は OS の既定文字コード(Windows では cp932)ではなく UTF-8 で読む。ruff や git は
+    UTF-8 で出力するため、既定のままだと日本語を含む出力で UnicodeDecodeError となり、
+    stdout が None になる。不正なバイト列は置換文字にして、出力を失わせない。
+    """
     try:
         return subprocess.run(
             cmd,
@@ -106,6 +111,8 @@ def run_cmd(
             input=input_str,
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=timeout,
         )
     except subprocess.TimeoutExpired as e:
@@ -463,6 +470,7 @@ def classify_error_category(e: Exception) -> ErrorCategoryLiteral:
     """例外から ErrorCategory（LLM_TIMEOUT, AGY_AUTH, AGY_QUOTA, SYSTEM_ERROR等）を分類する."""
     from tools.backends.agy_client import AgyAuthError, AgyQuotaError
     from tools.backends.agy_policy import AgyPolicyDeniedError
+    from tools.backends.kiro_client import KiroAuthError, KiroQuotaError
 
     if isinstance(e, AgyPolicyDeniedError):
         return "AGY_POLICY_DENIED"
@@ -470,12 +478,26 @@ def classify_error_category(e: Exception) -> ErrorCategoryLiteral:
         return "AGY_AUTH"
     if isinstance(e, AgyQuotaError):
         return "AGY_QUOTA"
+    if isinstance(e, KiroAuthError):
+        return "KIRO_AUTH"
+    if isinstance(e, KiroQuotaError):
+        return "KIRO_QUOTA"
 
     lower_msg = str(e).lower()
     if "agy_policy_denied" in lower_msg:
         return "AGY_POLICY_DENIED"
     if any(kw in lower_msg for kw in ("timeout", "timed out", "timedout")):
         return "LLM_TIMEOUT"
+
+    # KiroRunError 等で型が失われた場合は、kiro 由来のメッセージ ("kiro process failed ...") で判定する。
+    if lower_msg.startswith("kiro process failed"):
+        from tools.backends.kiro_client import classify_kiro_exit
+
+        classified = classify_kiro_exit(lower_msg, returncode=1)
+        if isinstance(classified, KiroAuthError):
+            return "KIRO_AUTH"
+        if isinstance(classified, KiroQuotaError):
+            return "KIRO_QUOTA"
 
     auth_keywords = (
         "unauthorized",
@@ -653,6 +675,18 @@ def code_node(state: GraphState) -> GraphState:
                     timeout=agy_timeout,
                     allowed_new_file_globs=allowed_globs,
                     project_key=state.get("project_key"),
+                )
+            if engine == "kiro":
+                from tools.backends.kiro_runner import run_kiro_edit
+
+                return run_kiro_edit(
+                    instruction=instruction,
+                    target_files=target_files,
+                    cwd=cwd,
+                    timeout=profile.timeout or 1200,
+                    allowed_new_file_globs=allowed_globs,
+                    project_key=state.get("project_key"),
+                    model=profile.model,
                 )
             raise CoderRunError(
                 f"Unsupported coder engine '{engine}' for backend '{profile.backend}'"
@@ -2098,6 +2132,15 @@ def ci_watch_node(state: GraphState) -> GraphState:
             state["status"] = "COMPLETED"
             return state
 
+    except FileNotFoundError as e:
+        # gh が見つからない。watch_ci=True は CI の確認を求める設定のため、成功にはしない。
+        logger.error(f"GitHub CLI (gh) not found in ci_watch_node: {e}")
+        state["status"] = "FAILED_SYSTEM"
+        state["error_category"] = "SYSTEM_ERROR"
+        state["error"] = (
+            "GitHub CLI (gh) が見つかりません。CI 監視 (watch_ci) には gh が必要です。"
+            "gh をインストールして認証するか、watch_ci を無効にしてください。"
+        )
     except Exception as e:
         logger.error(f"Error in ci_watch_node: {e}")
         state["status"] = "FAILED_SYSTEM"

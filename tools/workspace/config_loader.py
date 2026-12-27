@@ -32,7 +32,7 @@ class RoleConfig(BaseModel):
 
 class ProfileConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    backend: Literal["ollama", "llama_server", "agy"]
+    backend: Literal["ollama", "llama_server", "agy", "kiro"]
     model: str = Field(min_length=1)
     openai_endpoint: Annotated[Optional[str], Field(min_length=1, pattern=r"^https?://")] = None
     ollama_management_endpoint: Annotated[Optional[str], Field(pattern=r"^https?://")] = None
@@ -42,7 +42,7 @@ class ProfileConfig(BaseModel):
 
     @model_validator(mode="after")
     def check_backend_fields(self) -> "ProfileConfig":
-        if self.backend == "agy":
+        if self.backend in ("agy", "kiro"):
             for field_name in (
                 "openai_endpoint",
                 "port",
@@ -50,7 +50,9 @@ class ProfileConfig(BaseModel):
                 "ollama_management_endpoint",
             ):
                 if getattr(self, field_name) is not None:
-                    raise ValueError(f"{field_name} must not be specified when backend is agy")
+                    raise ValueError(
+                        f"{field_name} must not be specified when backend is {self.backend}"
+                    )
             return self
         if self.openai_endpoint is None:
             raise ValueError(f"openai_endpoint must be specified when backend is {self.backend}")
