@@ -67,3 +67,16 @@ log_dir = "logs/nightly"
 
 # 実装失敗時に詳細レポート（failure_report.md）を保存してエスカレーションするか
 save_failure_reports = true
+
+[usage_gate]
+# 新規 Issue 開始前に `agy usage --json` で残量チェックを行う (Issue #154)
+enabled = true
+
+# 5h / weekly のいずれかがこの割合未満なら新規 Issue 開始をスキップする (0.10 = 10%)
+min_remaining_fraction = 0.10
+
+# チェック対象のモデルグループ名 (空リストなら全グループを対象)
+target_groups = ["Gemini Models"]
+
+# `agy usage --json` 実行タイムアウト秒数 (失敗時は fail-open で実行継続)
+timeout_seconds = 30

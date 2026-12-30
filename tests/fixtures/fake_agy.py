@@ -12,6 +12,65 @@ from typing import Any
 TEXT_RESPONSE = "FAKE_AGY_TEXT_OK"
 JSON_RESPONSE = '{"verdict":"LGTM","comments":[]}'
 INVALID_JSON_RESPONSE = "NOT_VALID_JSON {broken"
+USAGE_JSON_RESPONSE = json.dumps(
+    {
+        "conversation_id": "",
+        "status": "SUCCESS",
+        "response": "",
+        "duration_seconds": 0,
+        "num_turns": 0,
+        "usage": {
+            "input_tokens": 0,
+            "output_tokens": 0,
+            "thinking_tokens": 0,
+            "cache_read_tokens": 0,
+            "total_tokens": 0,
+        },
+        "command": {
+            "name": "usage",
+            "data": {
+                "groups": [
+                    {
+                        "name": "Gemini Models",
+                        "buckets": [
+                            {
+                                "id": "gemini-weekly",
+                                "name": "Weekly Limit Remaining",
+                                "window": "weekly",
+                                "remaining_fraction": 0.93,
+                                "reset_time": "2027-01-03T09:03:25Z",
+                            },
+                            {
+                                "id": "gemini-5h",
+                                "name": "Five Hour Limit Remaining",
+                                "window": "5h",
+                                "remaining_fraction": 0.89,
+                                "reset_time": "2026-12-30T15:49:36Z",
+                            },
+                        ],
+                    },
+                    {
+                        "name": "Claude and GPT models",
+                        "buckets": [
+                            {
+                                "id": "3p-weekly",
+                                "name": "Weekly Limit Remaining",
+                                "window": "weekly",
+                                "remaining_fraction": 1,
+                            },
+                            {
+                                "id": "3p-5h",
+                                "name": "Five Hour Limit Remaining",
+                                "window": "5h",
+                                "remaining_fraction": 1,
+                            },
+                        ],
+                    },
+                ]
+            },
+        },
+    }
+)
 EDITED_TARGET = '''"""Target written by the fake agy edit mode."""
 
 
@@ -80,8 +139,27 @@ def _next_step() -> dict[str, Any]:
     return {"mode": "exit", "stderr": f"FAKE_AGY_SEQUENCE_EXHAUSTED (idx={idx})", "returncode": 2}
 
 
+def _run_usage() -> int:
+    """Handle `agy usage --json` deterministically using FAKE_AGY_USAGE_* env vars."""
+    mode = os.environ.get("FAKE_AGY_USAGE_MODE", "ok")
+    if mode == "exit":
+        sys.stderr.write(os.environ.get("FAKE_AGY_USAGE_STDERR", "FAKE_AGY_USAGE_ERROR"))
+        return int(os.environ.get("FAKE_AGY_USAGE_EXIT_CODE", "1"))
+    if mode == "timeout":
+        _run_timeout(float(os.environ.get("FAKE_AGY_USAGE_SLEEP", "2.0")))
+        return 0
+    if mode == "invalid_json":
+        sys.stdout.write(INVALID_JSON_RESPONSE)
+        return 0
+    custom = os.environ.get("FAKE_AGY_USAGE_JSON")
+    sys.stdout.write(custom if custom is not None else USAGE_JSON_RESPONSE)
+    return 0
+
+
 def main(argv: list[str]) -> int:
     """Run one deterministic fake agy mode and return its process status."""
+    if argv in (["usage", "--json"], ["usage", "--output-format", "json"]):
+        return _run_usage()
     prompt = _parse_prompt(argv)
     _save_prompt(prompt)
     step = _next_step()

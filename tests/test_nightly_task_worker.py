@@ -747,3 +747,124 @@ def test_run_batch_cycle_stops_on_consecutive_policy_denied_failures(
     assert (
         "agy の認証・クォータ・ポリシー拒否 (AGY_POLICY_DENIED) が 2 回連続したため" in caplog.text
     )
+
+
+def test_run_batch_cycle_skips_when_usage_gate_blocks(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """usage gate が不許可を返した場合、新規 Issue を開始せずスキップすることを検証する (Issue #154)."""
+    from tools.backends.agy_usage import UsageGateDecision
+
+    reg_file = tmp_path / "metadata" / ".project-registry.json"
+    reg_file.parent.mkdir(parents=True, exist_ok=True)
+    reg_file.write_text('{"projects": {"P1": {"name": "p1", "dir": "p1"}}}', encoding="utf-8")
+
+    task1 = nightly_task_worker.CandidateTask(
+        task_id="T1",
+        project_key="P1",
+        project_name="p1",
+        satellite_dir=tmp_path / "p1",
+        title="Task 1",
+        priority="high",
+        score=100.0,
+        stage="ready",
+        issue_num=1,
+        line_raw="",
+    )
+
+    monkeypatch.setattr(nightly_task_worker, "collect_issue_candidates", lambda **kwargs: [task1])
+    executed_tasks: list[str] = []
+
+    def fake_execute(
+        root: Path, task: nightly_task_worker.CandidateTask, cfg: dict, dry_run: bool = False
+    ) -> bool:
+        executed_tasks.append(task.task_id)
+        return True
+
+    monkeypatch.setattr(nightly_task_worker, "execute_autonomous_task", fake_execute)
+    monkeypatch.setattr(
+        "tools.backends.agy_usage.check_agy_usage_gate",
+        lambda **kwargs: UsageGateDecision(
+            allowed=False,
+            bypassed=False,
+            reason="agy quota below threshold (10.0%): gemini-5h=5.0%",
+        ),
+    )
+
+    config: dict = {
+        "enabled": True,
+        "max_tasks_per_run": 1,
+        "target_projects": ["all"],
+        "usage_gate": {
+            "enabled": True,
+            "min_remaining_fraction": 0.10,
+            "target_groups": ["Gemini Models"],
+            "timeout_seconds": 30,
+        },
+    }
+    opts = nightly_task_worker.parse_args([])
+
+    with caplog.at_level(logging.WARNING, logger="nightly_worker"):
+        success = nightly_task_worker.run_batch_cycle(tmp_path, config, opts)
+
+    assert success == 0
+    assert executed_tasks == []
+    assert "agy usage gate により新規 Issue 開始をスキップします" in caplog.text
+
+
+def test_run_batch_cycle_continues_when_usage_gate_bypassed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """usage gate が fail-open (bypassed=True) の場合、実行を継続することを検証する (Issue #154)."""
+    from tools.backends.agy_usage import UsageGateDecision
+
+    reg_file = tmp_path / "metadata" / ".project-registry.json"
+    reg_file.parent.mkdir(parents=True, exist_ok=True)
+    reg_file.write_text('{"projects": {"P1": {"name": "p1", "dir": "p1"}}}', encoding="utf-8")
+
+    task1 = nightly_task_worker.CandidateTask(
+        task_id="T1",
+        project_key="P1",
+        project_name="p1",
+        satellite_dir=tmp_path / "p1",
+        title="Task 1",
+        priority="high",
+        score=100.0,
+        stage="ready",
+        issue_num=1,
+        line_raw="",
+    )
+
+    monkeypatch.setattr(nightly_task_worker, "collect_issue_candidates", lambda **kwargs: [task1])
+    executed_tasks: list[str] = []
+
+    def fake_execute(
+        root: Path, task: nightly_task_worker.CandidateTask, cfg: dict, dry_run: bool = False
+    ) -> bool:
+        executed_tasks.append(task.task_id)
+        return True
+
+    monkeypatch.setattr(nightly_task_worker, "execute_autonomous_task", fake_execute)
+    monkeypatch.setattr(
+        "tools.backends.agy_usage.check_agy_usage_gate",
+        lambda **kwargs: UsageGateDecision(
+            allowed=True,
+            bypassed=True,
+            reason="agy usage unavailable (fail-open): timeout",
+        ),
+    )
+
+    config: dict = {
+        "enabled": True,
+        "max_tasks_per_run": 1,
+        "target_projects": ["all"],
+        "usage_gate": {"enabled": True},
+    }
+    opts = nightly_task_worker.parse_args([])
+
+    with caplog.at_level(logging.WARNING, logger="nightly_worker"):
+        success = nightly_task_worker.run_batch_cycle(tmp_path, config, opts)
+
+    assert success == 1
+    assert executed_tasks == ["T1"]
+    assert "agy usage gate をバイパスして実行を継続します" in caplog.text
