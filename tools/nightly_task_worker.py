@@ -545,6 +545,32 @@ def run_batch_cycle(
     # 6. 最優先タスクの選定
     tasks_to_execute = select_best_task(all_candidates, max_tasks=max_tasks)
 
+    # 6.5. agy クォータ事前チェック (Issue #154, #157) - 新規 Issue 開始前のみ判定し、失敗時は fail-open
+    usage_gate_cfg = config.get("usage_gate", {})
+    if usage_gate_cfg.get("enabled", False) and not opts.dry_run:
+        from tools.backends.agy_usage import (
+            DEFAULT_MIN_REMAINING_FRACTION,
+            DEFAULT_USAGE_TIMEOUT_SECONDS,
+            check_agy_usage_gate,
+        )
+
+        decision = check_agy_usage_gate(
+            min_remaining_fraction=float(
+                usage_gate_cfg.get("min_remaining_fraction", DEFAULT_MIN_REMAINING_FRACTION)
+            ),
+            target_groups=list(usage_gate_cfg.get("target_groups", [])) or None,
+            timeout=int(usage_gate_cfg.get("timeout_seconds", DEFAULT_USAGE_TIMEOUT_SECONDS)),
+        )
+        if not decision.allowed:
+            logger.warning(
+                f"agy usage gate により新規 Issue 開始をスキップします: {decision.reason}"
+            )
+            return 0
+        if decision.bypassed:
+            logger.warning(f"agy usage gate をバイパスして実行を継続します: {decision.reason}")
+        else:
+            logger.info(f"agy usage gate 通過: {decision.reason}")
+
     # 7. 自律実装の実行
     success_count = 0
     consecutive_auth_quota_failures = 0
