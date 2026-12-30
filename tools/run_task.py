@@ -47,9 +47,17 @@ class DirtyWorkingTreeError(RuntimeError):
 def run_command(
     cmd: List[str], cwd: Optional[str] = None, check: bool = True
 ) -> subprocess.CompletedProcess:
-    """サブプロセス実行ヘルパー関数"""
+    """サブプロセス実行ヘルパー関数。出力は OS の既定文字コードに依存せず UTF-8 で読む。"""
     logger.info(f"Running: {' '.join(cmd)} (cwd: {cwd or '.'})")
-    return subprocess.run(cmd, cwd=cwd, text=True, capture_output=True, check=check)
+    return subprocess.run(
+        cmd,
+        cwd=cwd,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        capture_output=True,
+        check=check,
+    )
 
 
 def check_and_safeguard_working_tree(

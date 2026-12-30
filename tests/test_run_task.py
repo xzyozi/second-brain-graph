@@ -21,6 +21,8 @@ def test_clean_satellite_repository_executes_git_commands() -> None:
         cmd: list[str],
         cwd: str | None = None,
         text: bool = True,
+        encoding: str | None = None,
+        errors: str | None = None,
         capture_output: bool = True,
         check: bool = True,
     ) -> MagicMock:
@@ -47,6 +49,8 @@ def test_clean_satellite_repository_creates_develop_from_main_when_missing() -> 
         cmd: list[str],
         cwd: str | None = None,
         text: bool = True,
+        encoding: str | None = None,
+        errors: str | None = None,
         capture_output: bool = True,
         check: bool = True,
     ) -> MagicMock:
@@ -81,6 +85,8 @@ def test_clean_satellite_repository_self_heals_untracked_project_json(tmp_path: 
         cmd: list[str],
         cwd: str | None = None,
         text: bool = True,
+        encoding: str | None = None,
+        errors: str | None = None,
         capture_output: bool = True,
         check: bool = True,
     ) -> MagicMock:
@@ -105,6 +111,8 @@ def test_clean_satellite_repository_dirty_aborts_without_auto_stash_or_force() -
         cmd: list[str],
         cwd: str | None = None,
         text: bool = True,
+        encoding: str | None = None,
+        errors: str | None = None,
         capture_output: bool = True,
         check: bool = True,
     ) -> MagicMock:
@@ -127,6 +135,8 @@ def test_clean_satellite_repository_dirty_with_auto_stash() -> None:
         cmd: list[str],
         cwd: str | None = None,
         text: bool = True,
+        encoding: str | None = None,
+        errors: str | None = None,
         capture_output: bool = True,
         check: bool = True,
     ) -> MagicMock:
@@ -155,6 +165,8 @@ def test_clean_satellite_repository_dirty_with_force() -> None:
         cmd: list[str],
         cwd: str | None = None,
         text: bool = True,
+        encoding: str | None = None,
+        errors: str | None = None,
         capture_output: bool = True,
         check: bool = True,
     ) -> MagicMock:
@@ -378,6 +390,8 @@ def test_reset_task_environment(tmp_path: Path) -> None:
         cmd: list[str],
         cwd: str | None = None,
         text: bool = True,
+        encoding: str | None = None,
+        errors: str | None = None,
         capture_output: bool = True,
         check: bool = True,
     ) -> MagicMock:

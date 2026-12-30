@@ -99,6 +99,10 @@ def test_engine_for_backend_maps_agy() -> None:
     assert engine_for_backend("llama_server") == "agy"
 
 
+def test_engine_for_backend_maps_kiro() -> None:
+    assert engine_for_backend("kiro") == "kiro"
+
+
 def test_build_coder_instruction_uses_agy_rules() -> None:
     config = make_prompt_config()
     targets = ["src/a.py", "tests/test_a.py"]

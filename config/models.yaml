@@ -58,3 +58,12 @@ backend_execution:
       backend: "agy"
       model: "agy-default"
       timeout: 1200
+
+    # Kiro CLI (ADR 0005)。routes はこの profile を指していない (自動 fallback はしない)。
+    # 切り替える場合は、上の routes の向き先を "kiro_default" に書き換える。
+    # Haiku で動かす (0.06x credits、最安)。モデル ID は `kiro-cli chat --list-models` で確認できる。
+    # "kiro-default" を指定すると --model を渡さず、kiro-cli の既定モデル (auto) を使う。
+    kiro_default:
+      backend: "kiro"
+      model: "claude-haiku-5.5"
+      timeout: 1200

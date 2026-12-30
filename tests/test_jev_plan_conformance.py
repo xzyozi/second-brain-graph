@@ -1,9 +1,9 @@
 """tests/test_jev_plan_conformance.py - JEV 計画適合性検問ゲートの単体・統合テスト (PM-053)."""
 
+import importlib.util
 from unittest.mock import MagicMock, patch
 
 from tools.backends.jev_adapter import (
-    _JEV_SRC,
     is_jev_available,
     verify_plan_conformance,
 )
@@ -11,10 +11,10 @@ from tools.core.orchestrator_graph import GraphState, spec_draft_node
 
 
 def test_jev_available() -> None:
-    """JEV Core SDK の検出状態を検証する（サブモジュール未展開環境ではFalse、配置環境ではTrue）。"""
+    """JEV Core SDK (pyproject.toml 依存パッケージ) の検出状態を検証する。"""
     available = is_jev_available()
     assert isinstance(available, bool)
-    if (_JEV_SRC / "jev").exists():
+    if importlib.util.find_spec("jev") is not None:
         assert available is True
     else:
         assert available is False

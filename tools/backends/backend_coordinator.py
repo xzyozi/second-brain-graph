@@ -89,6 +89,25 @@ class AgyBackendAdapter:
         return action(self.profile)
 
 
+class KiroBackendAdapter:
+    """kiro バックエンドのタスク実行アダプタ (ADR 0005).
+
+    agy と同様に GPU リースは取得せず、環境変数のパッチも行わない。
+    kiro-cli の起動処理は kiro_client の責務であり、ここでは action を呼ぶ。
+    """
+
+    def __init__(self, profile: ProfileConfig) -> None:
+        self.profile = profile
+
+    def execute(self, request: Dict[str, Any]) -> Any:
+        action: Optional[Callable[..., Any]] = request.get("action")
+        if action is None:
+            raise ValueError("KiroBackendAdapter requires an 'action' callable in request")
+
+        logger.info(f"Executing workload on kiro backend with profile: {self.profile}")
+        return action(self.profile)
+
+
 class BackendExecutionCoordinator:
     """intent (e.g. 'spec_draft', 'code_edit') に基づいてバックエンドプロファイルを解決し実行する Coordinator."""
 
@@ -121,8 +140,12 @@ class BackendExecutionCoordinator:
             adapter = AgyBackendAdapter(profile)
             return adapter.execute(request)
 
+        if backend_type == "kiro":
+            return KiroBackendAdapter(profile).execute(request)
+
         raise ValueError(
-            f"Backend '{backend_type}' is retired/unsupported. Only 'agy' is supported (Issue #128)."
+            f"Backend '{backend_type}' is retired/unsupported. "
+            "Only 'agy' and 'kiro' are supported (Issue #128, ADR 0005)."
         )
 
 

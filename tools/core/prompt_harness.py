@@ -39,16 +39,15 @@ _PROMPT_BINDINGS: Dict[Tuple[str, str], Tuple[str, str]] = {
 # 現在は agy のみサポート (Issue #128)。
 _CODER_ENGINE_RULES: Dict[str, str] = {
     "agy": "agy_edit_rules",
+    # kiro も同じ編集規則ブロックを再利用する (ADR 0005。専用ブロックは必要になってから分ける)。
+    "kiro": "agy_edit_rules",
 }
 
 
 def engine_for_backend(backend: str) -> str:
-    """profile.backend からコード編集エンジン名を決める。
-
-    現在は agy のみサポート (Issue #128)。
-    """
-    if backend == "agy":
-        return "agy"
+    """profile.backend からコード編集エンジン名を決める (agy / kiro)。"""
+    if backend == "kiro":
+        return "kiro"
     return "agy"
 
 
